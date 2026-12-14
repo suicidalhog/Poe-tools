@@ -8,6 +8,7 @@ from urllib.parse import urlsplit, urlencode, quote
 from email.utils import parsedate_to_datetime
 import storage, economy, tempfile
 from json_stream import chunks
+from catalog_search_cache import SearchMemo
 MAX=24*1024*1024
 UA='WraeclastOverlay/0.6 (personal read-only companion)'
 TREES={'PoE 1': 'https://raw.githubusercontent.com/grindinggear/skilltree-export/master/data.json','PoE 2':'https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/main/data.json'}
@@ -53,7 +54,7 @@ def validate(kind,obj):
     elif not isinstance(obj,(dict,list)) or not obj or isinstance(obj,dict) and 'error' in obj:raise ValueError('Catálogo vazio ou inválido')
 
 class Cache:
-    def __init__(self,folder,fetch=request_json):self.folder=Path(folder);self.fetch=fetch;self.fail={};self.failures={};self.dns_pause={};self.lock=threading.RLock()
+    def __init__(self,folder,fetch=request_json):self.folder=Path(folder);self.fetch=fetch;self.fail={};self.failures={};self.dns_pause={};self.lock=threading.RLock();self.search_memo=SearchMemo()
     def postpone(self,url,now,minimum=0):
         count=min(self.failures.get(url,0)+1,6);self.failures[url]=count
         self.fail[url]=now+max(minimum,min(86400,3600*2**(count-1)))
@@ -93,6 +94,41 @@ class Cache:
             return v,signature
         except Exception:return None,None
     def read(self,url):return self._read_entry(url)[0]
+    def search_local(self,url,kind,query,limit=35):
+        """Read-only ordinary cache search; memoize only bounded immutable rows.
+
+        No remote fetch or persistent index. The versioned equipment path is
+        intentionally separate. Recheck the payload generation on every hit.
+        """
+        if kind not in ('tree','atlas','bases','mods','gems','areas'):
+            raise ValueError('Tipo de catálogo inválido')
+        q=query.strip().casefold()
+        if not q or len(q)>512 or type(limit) is not int or not 1<=limit<=35:
+            raise ValueError('Busca inválida (termo até 512 caracteres; 1–35 resultados)')
+        key=(url,kind,q,limit)
+        with self.lock:
+            path=self.path(url)
+            try: signature=storage.file_signature(path)
+            except OSError: signature=None
+            if signature is None:
+                self.search_memo.invalidate(url);return None
+            result=self.search_memo.get(key,signature)
+            if result is not None:
+                try: unchanged=storage.file_signature(path)==signature
+                except OSError: unchanged=False
+                if unchanged:return result
+                self.search_memo.invalidate(url)
+            v,signature=self._read_entry(url)
+            if not v:return None
+            try:
+                if v.get('schema_version',1)!=1 or v.get('kind',kind)!=kind:
+                    raise ValueError('Cache incompatível')
+                validate(kind,v['data'])
+                result=(v.get('fetched',0),tuple(search_records(kind,v['data'],q,limit)))
+                if storage.file_signature(path)!=signature:return None
+            except (OSError,ValueError,TypeError,KeyError,OverflowError):return None
+            self.search_memo.put(key,signature,result)
+            return result
     def _revalidate(self,url,signature,checked):
         path=self.path(url)
         if signature is None or storage.file_signature(path)!=signature:raise ValueError('Cache alterado durante revalidação')
@@ -112,6 +148,7 @@ class Cache:
                         packed.write(b)
                 f.flush();os.fsync(f.fileno())
             os.replace(name,path)
+            with self.lock:self.search_memo.invalidate(url)
         finally:
             if os.path.exists(name):os.unlink(name)
         # Maintenance is best effort after a successful atomic replacement.

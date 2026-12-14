@@ -1,3 +1,7 @@
+# Wraeclast 0.65-dev — Desktop
+
+Busca local ordinária com memo LRU de até 16 resultados, orçamento estimado de 256 KiB, sem retenção do catálogo ou persistência adicional. Revalidação por assinatura stat; consultas novas e pacotes versionados continuam validação completa. 10 testes novos; smoke 065 e benchmark no guia 42. CI da v0.64: seis jobs aprovados. Android preservado. Sete gates abertos.
+
 # Wraeclast 0.64-dev — Desktop
 
 Revalidação HTTP 304 por sidecar atômico vinculado à assinatura de arquivo; não modifica dados nem fetched, não aceita 304 sem validador, preserva cache anterior e aplica backoff em falha de disco ou substituição externa. Cache antigo permanece legível. Manutenção após gravação tolera falhas de remoção e elimina sidecars órfãos. Backup de perfis em blocos de 64 KiB preserva validação, limite, assinatura e troca atômica. 12 testes novos. Benchmark sintético e trade-off no guia 41. Nenhuma alteração Android. Sete gates permanecem abertos.

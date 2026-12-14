@@ -1,0 +1,60 @@
+{
+  "version": "0.65-dev",
+  "platform_local": "Linux container",
+  "unit_tests": {
+    "passed": 893,
+    "failed": 0,
+    "new_tests": 10
+  },
+  "targeted_gui": {
+    "smoke_065_catalog_search_ui.py": "passed",
+    "smoke_059_equipment_source_ui.py": "passed",
+    "smoke_061_gaming_ui.py": "passed",
+    "smoke_062_resources_ui.py": "passed"
+  },
+  "backend_fixture": "passed (standalone rerun after combined command timeout)",
+  "updater_from_073": "dry-run passed, 284 files",
+  "updater_from_064": "pre-update 883 tests passed; 8 files applied; tool timeout before post-update suite finished; subsequent dry-run 0 changes",
+  "release_gates": {
+    "status": "7 open, unchanged",
+    "sha256": "adf3066b679a576e6bcca1c8e3e173e8e8d52631ee05c12930041bf5f8b74e69"
+  },
+  "benchmark": {
+    "scope": "synthetic offline; repeated identical query, not arbitrary new search; Python allocations, not process RSS or physical I/O",
+    "records": 12000,
+    "results": {
+      "cold_new": {
+        "median_ms": 201.1964,
+        "median_peak_python_bytes": 44229471,
+        "repeats": 1
+      },
+      "legacy_repeat": {
+        "median_ms": 384.5423,
+        "median_peak_python_bytes": 44228464,
+        "repeats": 7
+      },
+      "memo_repeat": {
+        "median_ms": 0.3469,
+        "median_peak_python_bytes": 2745,
+        "repeats": 7
+      },
+      "retained_estimated_bytes": 1553,
+      "gzip_bytes": 1042837
+    }
+  },
+  "previous_github_ci": {
+    "version": "0.64-dev",
+    "core_run": 49368496765,
+    "native_run": 49368496690,
+    "jobs_passed": 6
+  },
+  "not_validated": [
+    "full GUI regression",
+    "new CI",
+    "post-update suite completion",
+    "hardware Windows/Linux",
+    "real engines and catalogs",
+    "physical SSD/GPU/FPS",
+    "gameplay"
+  ]
+}

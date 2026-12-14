@@ -118,10 +118,12 @@ class ProgressUI:
                 if pair is not None:
                     data,meta=pair;rows=dh.search_records(kind,data[kind],q);out=ci.catalog_label(meta)+'\n'+('\n\n'.join(f'{k} | {n}\n{r}' for k,n,r in rows) or 'Nenhum resultado.');self.hotq.put(('hubsearch',(scope,gen,kind,q,out)));return
             except Exception as e:self.hotq.put(('hubsearch',(scope,gen,kind,q,str(e))));return
-            v=self.hcache.read(url)
-            if not v:out='Sem cache para este catálogo. Sincronize primeiro.'
-            else:
-                rows=dh.search_records(kind,v['data'],q);out=f'{url}\nRecebido: {time.strftime("%d/%m %H:%M",time.localtime(v["fetched"]))} • versão do jogo não confirmada\n'+('\n\n'.join(f'{k} | {n}\n{r}' for k,n,r in rows) or 'Nenhum resultado.')
+            try:
+                result=self.hcache.search_local(url,kind,q)
+                if result is None:out='Sem cache válido para este catálogo. Sincronize primeiro.'
+                else:
+                    fetched,rows=result;out=f'{url}\nRecebido: {time.strftime("%d/%m %H:%M",time.localtime(fetched))} • versão do jogo não confirmada\n'+('\n\n'.join(f'{k} | {n}\n{r}' for k,n,r in rows) or 'Nenhum resultado.')
+            except (ValueError,OSError,OverflowError,TypeError) as e:out=str(e)
             self.hotq.put(('hubsearch',(scope,gen,kind,q,out)))
         try:self.workers.start('Busca Data Hub',worker)
         except Exception as e:self.hmessage.set(str(e))

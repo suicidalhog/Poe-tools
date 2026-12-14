@@ -1,0 +1,23 @@
+{
+  "scope": "synthetic offline; repeated identical query, not arbitrary new search; Python allocations, not process RSS or physical I/O",
+  "records": 12000,
+  "results": {
+    "cold_new": {
+      "median_ms": 201.1964,
+      "median_peak_python_bytes": 44229471,
+      "repeats": 1
+    },
+    "legacy_repeat": {
+      "median_ms": 384.5423,
+      "median_peak_python_bytes": 44228464,
+      "repeats": 7
+    },
+    "memo_repeat": {
+      "median_ms": 0.3469,
+      "median_peak_python_bytes": 2745,
+      "repeats": 7
+    },
+    "retained_estimated_bytes": 1553,
+    "gzip_bytes": 1042837
+  }
+}

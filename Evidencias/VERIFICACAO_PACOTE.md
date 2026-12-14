@@ -1,3 +1,2 @@
-# Verificação 0.64-dev
-
-883 testes aprovados; seis smokes Tkinter e backend fixture aprovados. Atualização desde 0.63-dev aplicada e testada, dry-run desde 0.7.3, coleta rápida aprovada. Sete gates intactos. Benchmark sintético em `TEST_REPORT_064.json`. A matriz Windows/Linux deve ser conferida no CI do commit publicado; não certifica hardware ou gameplay.
+# Verificação 0.65-dev
+893 testes unitários e quatro smokes gráficos direcionados aprovados no Linux; backend fixture aprovado. Atualizador: dry-run 0.7.3 e 0.64 aprovados; aplicação 0.64 passou nos testes pré-instalação e copiou os arquivos, ferramenta interrompeu antes de concluir testes posteriores; dry-run final zero alterações. Sete gates intactos. Benchmark sintético no relatório JSON. CI da v0.64 aprovado; nova revisão não certificada.

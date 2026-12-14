@@ -14,7 +14,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 APP = ROOT / 'Wraeclast_Overlay'
-BASELINE = '0.64-dev'
+BASELINE = '0.65-dev'
 
 
 def sha(data):
