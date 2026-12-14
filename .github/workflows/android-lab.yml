@@ -1,0 +1,28 @@
+name: Android Lab compatibility
+on:
+  push:
+    paths:
+      - 'docs/android/**'
+      - 'tests/android_lab3_smoke.py'
+      - '.github/workflows/android-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install playwright==1.57.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/android_lab3_smoke.py docs/android/index.html --report android-test-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-lab-report
+          path: |
+            android-test-report.json
+            android-test-report.png
