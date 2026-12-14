@@ -61,19 +61,44 @@ class Cache:
         """Explicit retry, without clearing HTTP rate-limit or TLS backoff."""
         with self.lock:self.dns_pause.clear()
     def path(self,url):return self.folder/(hashlib.sha256(url.encode()).hexdigest()+'.json.gz')
-    def read(self,url):
+    @staticmethod
+    def _sidecar(path):return path.with_name(path.name+'.checked')
+    def _checked(self,path,signature,original):
+        # A revalidation belongs only to the exact on-disk generation read.
+        # Copied, replaced, or damaged metadata is safely ignored.
         try:
-            with gzip.open(self.path(url),'rb') as f: raw=f.read(MAX+2*1024*1024+1)
+            with self._sidecar(path).open('rb') as f:raw=f.read(1025)
+            if len(raw)>1024:return original
+            v=json.loads(raw)
+            if not isinstance(v,dict) or v.get('schema')!=1 or v.get('signature')!=list(signature):return original
+            checked=v.get('checked')
+            if isinstance(checked,bool) or not isinstance(checked,(int,float)) or not math.isfinite(checked) or not original<=checked<=time.time()+60:return original
+            return checked
+        except (OSError,ValueError,TypeError,OverflowError):return original
+    def _read_entry(self,url):
+        try:
+            path=self.path(url);signature=storage.file_signature(path)
+            if signature is None:return None,None
+            with gzip.open(path,'rb') as f: raw=f.read(MAX+2*1024*1024+1)
             if len(raw)>MAX+2*1024*1024:raise ValueError('Cache excessivo')
             v=json.loads(raw)
-            if not isinstance(v,dict) or v.get('url')!=url:return None
+            if not isinstance(v,dict) or v.get('url')!=url:return None,None
             # Reject corrupt metadata before TTL/conditional-header arithmetic.
             for key,default in (('checked',None),('fetched',0),('maxage',0)):
                 value=v.get(key,default)
-                if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or value<0:return None
-            if any(not isinstance(v.get(key,''),str) or '\r' in v.get(key,'') or '\n' in v.get(key,'') for key in ('etag','modified')):return None
-            return v
-        except Exception:return None
+                if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or value<0:return None,None
+            if any(not isinstance(v.get(key,''),str) or '\r' in v.get(key,'') or '\n' in v.get(key,'') for key in ('etag','modified')):return None,None
+            v['checked']=self._checked(path,signature,v['checked'])
+            if storage.file_signature(path)!=signature:return None,None
+            return v,signature
+        except Exception:return None,None
+    def read(self,url):return self._read_entry(url)[0]
+    def _revalidate(self,url,signature,checked):
+        path=self.path(url)
+        if signature is None or storage.file_signature(path)!=signature:raise ValueError('Cache alterado durante revalidação')
+        data=json.dumps({'schema':1,'signature':list(signature),'checked':checked},separators=(',',':'),allow_nan=False).encode('utf-8')
+        storage.atomic_bytes(self._sidecar(path),data)
+        if storage.file_signature(path)!=signature:raise ValueError('Cache alterado durante revalidação')
     def write(self,url,obj):
         self.folder.mkdir(parents=True,exist_ok=True)
         path=self.path(url);fd,name=tempfile.mkstemp(prefix=path.name+'.',suffix='.tmp',dir=self.folder)
@@ -89,14 +114,37 @@ class Cache:
             os.replace(name,path)
         finally:
             if os.path.exists(name):os.unlink(name)
-        files=sorted(self.folder.glob('*.json.gz'),key=lambda p:p.stat().st_mtime)
-        total=sum(p.stat().st_size for p in files)
-        for p in files:
-            if total<=96*1024*1024:break
-            if p!=self.path(url):size=p.stat().st_size;p.unlink();total-=size
+        # Maintenance is best effort after a successful atomic replacement.
+        # Do not misreport an updated cache as a failed network request when
+        # another process removes an old entry or maintenance is denied.
+        try:self._sidecar(path).unlink(missing_ok=True)
+        except OSError:pass
+        self._prune(path)
+    def _prune(self,current):
+        try:
+            files=[]
+            for p in self.folder.glob('*.json.gz'):
+                try:
+                    st=p.stat();signature=(st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns)
+                    checked=self._checked(p,signature,0)
+                    files.append((max(st.st_mtime_ns,int(checked*1e9)),st.st_size,p))
+                except OSError:continue
+            total=sum(row[1] for row in files)
+            for _,size,p in sorted(files):
+                if total<=96*1024*1024:break
+                if p==current:continue
+                try:p.unlink();total-=size
+                except OSError:continue
+                try:self._sidecar(p).unlink(missing_ok=True)
+                except OSError:pass
+            for p in self.folder.glob('*.json.gz.checked'):
+                if not p.with_name(p.name[:-8]).exists():
+                    try:p.unlink(missing_ok=True)
+                    except OSError:pass
+        except OSError:pass
     def get(self,url,kind,ttl,headers=None):
         with self.lock:
-            old=self.read(url);now=time.time()
+            old,signature=self._read_entry(url);now=time.time()
             if old:
                 try:
                     if old.get('schema_version',1)!=1 or old.get('kind',kind)!=kind:raise ValueError('Cache incompatível')
@@ -122,8 +170,14 @@ class Cache:
                 self.write(url,v);self.fail.pop(url,None);self.failures.pop(url,None);return v,'atualizado' if received-origin<ttl else 'recebido; origem antiga'
             except HTTPError as e:
                 try:
-                    if e.code==304 and old:
-                        old['checked']=now;old['schema_version']=1;old['kind']=kind;self.write(url,old);self.fail.pop(url,None);self.failures.pop(url,None);return old,'revalidado (304)'
+                    if e.code==304 and old and (old.get('etag') or old.get('modified')):
+                        checked=max(old['checked'],time.time())
+                        try:self._revalidate(url,signature,checked)
+                        except (OSError,ValueError):
+                            self.postpone(url,now)
+                            return old,'304; cache antigo / falha ao persistir revalidação'
+                        old['checked']=checked;old['schema_version']=1;old['kind']=kind
+                        self.fail.pop(url,None);self.failures.pop(url,None);return old,'revalidado (304)' 
                     self.postpone(url,now,retry_after(e.headers.get('Retry-After','') if e.headers else ''))
                     return old,f'HTTP {e.code}; cache antigo' if old else f'HTTP {e.code}; sem cache'
                 finally:e.close()

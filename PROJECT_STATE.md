@@ -1,3 +1,7 @@
+# Wraeclast 0.64-dev — Desktop
+
+Revalidação HTTP 304 por sidecar atômico vinculado à assinatura de arquivo; não modifica dados nem fetched, não aceita 304 sem validador, preserva cache anterior e aplica backoff em falha de disco ou substituição externa. Cache antigo permanece legível. Manutenção após gravação tolera falhas de remoção e elimina sidecars órfãos. Backup de perfis em blocos de 64 KiB preserva validação, limite, assinatura e troca atômica. 12 testes novos. Benchmark sintético e trade-off no guia 41. Nenhuma alteração Android. Sete gates permanecem abertos.
+
 # Atualização de compatibilidade — 0.63-dev CI
 
 Repositório dedicado publicado em https://github.com/suicidalhog/Poe-tools. Primeiro CI do commit `8d4b29e8fc0f3b000580ed390731a0fb3fc4df95`: Ubuntu 3.11 e 3.13 e GUI nativa Windows/Ubuntu aprovados; regressão Windows detectou teste de Wayland dependente do host, leitura de JSON sem UTF-8 explícito e intervalo monotônico nulo em duas amostras consecutivas (Python 3.11). Corrigidos os três testes sem alterar a lógica de produção; adicionado teste da sessão Windows. O novo lote será avaliado pelo Actions. Sete gates permanecem inalterados.

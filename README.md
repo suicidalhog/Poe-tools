@@ -1,5 +1,8 @@
-# Wraeclast Overlay v0.63-dev
+# Wraeclast Overlay v0.64-dev
 Assistente externo para Path of Exile 1/2. Versão de desenvolvimento, não v1.0. Não controla o jogo.
+
+## Novo na v0.64-dev
+Cache HTTP 304 sem recompactar catálogo, backup de perfis em blocos de 64 KiB e manutenção tolerante a falhas. [Guia e benchmark](Documentacao/41_CACHE_BACKUP_064.md). Código desktop Windows/Linux; laboratório Android preservado no repositório, fora desta rodada.
 
 ## Linux — começo rápido
 Python 3.11+, Tkinter e SQLite. Sem dependências pip obrigatórias. Use uma sessão X11/XWayland, como usuário normal.
@@ -15,4 +18,4 @@ sh INICIAR_LINUX.sh --teste
 [Guia Linux e publicação](Documentacao/40_LINUX_HANDOFF_063.md) · [Manual](LEIA-ME.md) · [Estado](PROJECT_STATE.md)
 
 ## GitHub Actions
-A revisão de compatibilidade da v0.63-dev corrige três problemas de portabilidade dos testes (Wayland, UTF-8 e intervalo monotônico). Consulte [Actions](https://github.com/suicidalhog/Poe-tools/actions) para resultados por commit; [CI.md](https://github.com/suicidalhog/Poe-tools/blob/main/CI.md) no repositório descreve a matriz. A aprovação do CI não certifica gameplay real.
+A revisão de compatibilidade da v0.63-dev corrigiu três problemas de portabilidade dos testes (Wayland, UTF-8 e intervalo monotônico). Consulte [Actions](https://github.com/suicidalhog/Poe-tools/actions) para resultados por commit; [CI.md](https://github.com/suicidalhog/Poe-tools/blob/main/CI.md) no repositório descreve a matriz. A aprovação do CI não certifica gameplay real.

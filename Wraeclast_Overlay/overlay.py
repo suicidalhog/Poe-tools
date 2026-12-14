@@ -31,7 +31,7 @@ LINKS={'PoE2 MultiTool':'https://poe2mt.com/','PoE2Brain':'https://github.com/li
 DEFAULT_TASKS=['Conferir rota e recompensas permanentes no guia da versão','Conferir pontos passivos e ascendência','Atualizar arma ou fonte principal de dano','Revisar resistências e vida/ES','Conferir gemas e suportes','Revisar equipamentos antes do endgame']
 class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
     def __init__(self,root):
-        self.r=root; root.title('Wraeclast Overlay 0.63-dev | Desktop Windows / Linux'); root.geometry('1050x720'); root.minsize(660,440); root.configure(bg=BG); root.attributes('-topmost',True)
+        self.r=root; root.title('Wraeclast Overlay 0.64-dev | Desktop Windows / Linux'); root.geometry('1050x720'); root.minsize(660,440); root.configure(bg=BG); root.attributes('-topmost',True)
         signature=storage.file_signature(CONFIG);self.db,self.storage_warning=storage.load(CONFIG);
         if signature!=storage.file_signature(CONFIG):self.storage_warning="Arquivo de perfis mudou durante a leitura; reinicie após revisão."
         self.writer=None

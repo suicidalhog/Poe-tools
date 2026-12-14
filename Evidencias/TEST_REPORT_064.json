@@ -1,0 +1,62 @@
+{
+  "version": "0.64-dev",
+  "platform_local": "Linux container",
+  "unit_tests": {
+    "passed": 883,
+    "failed": 0,
+    "new_tests": 12
+  },
+  "targeted_gui": {
+    "smoke_060_performance_ui.py": "passed",
+    "smoke_061_gaming_ui.py": "passed",
+    "smoke_062_resources_ui.py": "passed",
+    "smoke_059_equipment_source_ui.py": "passed",
+    "smoke_market_ui.py": "passed",
+    "smoke_crafting_ui.py": "passed"
+  },
+  "backend_fixture": "passed",
+  "updater_from_073": "dry-run passed, 280 files",
+  "updater_from_063": "apply passed, pre/post tests passed; second dry-run 0 changes",
+  "quick_return": "passed",
+  "release_gates": {
+    "status": "7 open, unchanged",
+    "sha256": "adf3066b679a576e6bcca1c8e3e173e8e8d52631ee05c12930041bf5f8b74e69"
+  },
+  "benchmark": {
+    "scope": "synthetic offline; logical file bytes, not physical SSD writes; isolated backup copy, not whole-app memory",
+    "records": 12000,
+    "repeats": 5,
+    "results": {
+      "legacy_full_write": {
+        "median_ms": 463.218,
+        "median_payload_bytes_written": 3734548,
+        "payload_sha_unchanged": false
+      },
+      "metadata_only": {
+        "median_ms": 112.484,
+        "median_payload_bytes_written": 113,
+        "payload_sha_unchanged": true
+      },
+      "legacy_backup": {
+        "peak_python_bytes": 12587826,
+        "ms": 9.823,
+        "file_bytes": 12582912
+      },
+      "stream_backup": {
+        "peak_python_bytes": 140591,
+        "ms": 37.553,
+        "file_bytes": 12582912
+      }
+    }
+  },
+  "not_validated_in_local_run": [
+    "full GUI suite",
+    "Windows physical",
+    "Linux physical",
+    "real engines",
+    "real catalogs",
+    "gameplay",
+    "physical SSD/GPU/FPS"
+  ],
+  "github_ci": "see GitHub Actions for exact revision; not certified by local tests"
+}

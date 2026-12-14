@@ -1,12 +1,12 @@
 # Wraeclast Intelligence Suite — pacote consolidado para conclusão
 
-**Código 0.63-dev | PoE 1 e PoE 2 | Windows/Linux | overlay externo nativo e HTML opcional.** Não é a versão 1.0 nem uma release candidate aprovada. Este é o pacote único mais recente; não é necessário instalar versões intermediárias.
+**Código 0.64-dev | PoE 1 e PoE 2 | Windows/Linux | overlay externo nativo e HTML opcional.** Não é a versão 1.0 nem uma release candidate aprovada. Este é o pacote único mais recente; não é necessário instalar versões intermediárias.
 
 **Linux:** [guia de entrega e publicação](Documentacao/40_LINUX_HANDOFF_063.md). Execute `sh Wraeclast_Overlay/INICIAR_LINUX.sh --check` e `sh Wraeclast_Overlay/INICIAR_LINUX.sh --teste` antes da coleta.
 
 ## Comece aqui — retorno para o proprietário
 
-**Este pacote contém a v0.63-dev, incluindo preflight Linux, perfil temporário offline, validação de cache e monitor de recursos sob demanda, polling por tarefa, cache limitado do solver adaptativo, Gaming temporário, limite de workers pesados, gravação streaming do cache e hashes por registros, perfil de desempenho, paletas, importações sob demanda, autosave sem releitura quando inalterado, pausa DNS por host, seleção de bases/mods versionados e leitura de dados locais PoB PoE2 e normalização de requisitos de gemas RePoE PoE1, leitura assistida de requisitos de itens e composição integrada, com os recursos de dados e ranking anteriores, além do kit de coleta na raiz.** Não precisa instalar patches anteriores. O objetivo é conseguir reproduzir as falhas nas máquinas dos colaboradores e devolver evidências úteis ao próximo ciclo de desenvolvimento.
+**Este pacote contém a v0.64-dev, incluindo revalidação HTTP 304 por metadados, backup de perfis em blocos, preflight Linux, perfil temporário offline, validação de cache e monitor de recursos sob demanda, polling por tarefa, cache limitado do solver adaptativo, Gaming temporário, limite de workers pesados, gravação streaming do cache e hashes por registros, perfil de desempenho, paletas, importações sob demanda, autosave sem releitura quando inalterado, pausa DNS por host, seleção de bases/mods versionados e leitura de dados locais PoB PoE2 e normalização de requisitos de gemas RePoE PoE1, leitura assistida de requisitos de itens e composição integrada, com os recursos de dados e ranking anteriores, além do kit de coleta na raiz.** Não precisa instalar patches anteriores. O objetivo é conseguir reproduzir as falhas nas máquinas dos colaboradores e devolver evidências úteis ao próximo ciclo de desenvolvimento.
 
 1. Extraia tudo em pasta nova. Instale Python 3.11+ com Tkinter e SQLite. Não execute como administrador/root. Abra o aplicativo offline conforme as instruções abaixo, preferencialmente com perfil temporário (guia 03).
 2. Na raiz do ZIP extraído (ao lado deste LEIA-ME), execute **`GERAR_RETORNO_WINDOWS.bat`** no Windows ou **`sh GERAR_RETORNO_LINUX.sh`** no Linux. Feche o overlay antes. Isso executa a suíte, backend simulado, smokes, benchmark e diagnóstico; não abre o jogo nem habilita consultas externas por padrão.
@@ -46,7 +46,7 @@ Extraia todo o ZIP em pasta nova. Tenha Python 3.11+, Tkinter e SQLite (sem paco
 
 - Windows: `INICIAR_OFFLINE.bat` para o núcleo local, `INICIAR.bat` para execução normal.
 - Linux (X11/XWayland): `sh INICIAR_LINUX.sh --offline` ou `sh INICIAR_LINUX.sh`.
-- Testes: `python -B -m unittest discover -q` (ou `python3`), esperados 857 testes.
+- Testes: `python -B -m unittest discover -q` (ou `python3`), esperados 883 testes.
 - Diagnóstico compartilhável: `VALIDAR_E_EXPORTAR.bat` (Windows); `sh VALIDAR_LINUX.sh "$HOME/Wraeclast_Validacao" --engines` (Linux, pasta de saída nova). Confira o guia 03 antes de ativar rede ou motores. Não envie perfis/tokens/logs privados.
 - Release gate: `python -B check_release_gates.py` **deve retornar 1** enquanto os sete requisitos estiverem abertos.
 

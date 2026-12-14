@@ -1,3 +1,3 @@
-# Verificação 0.63-dev
+# Verificação 0.64-dev
 
-870 testes aprovados; preflight Linux headless e Xvfb, smoke de recursos, backend simulado, dry-run do atualizador desde 0.62 e coleta rápida aprovados. Gates intactos. Publicação real, regressão gráfica completa e hardware não validados nesta rodada. Ver TEST_REPORT_063.json.
+883 testes aprovados; seis smokes Tkinter e backend fixture aprovados. Atualização desde 0.63-dev aplicada e testada, dry-run desde 0.7.3, coleta rápida aprovada. Sete gates intactos. Benchmark sintético em `TEST_REPORT_064.json`. A matriz Windows/Linux deve ser conferida no CI do commit publicado; não certifica hardware ou gameplay.

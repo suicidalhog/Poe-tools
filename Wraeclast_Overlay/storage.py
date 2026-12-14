@@ -58,12 +58,37 @@ def atomic_bytes(path,data):
     finally:
         if os.path.exists(name): os.unlink(name)
 
+def atomic_copy(source,destination,expected=None):
+    """Copy an existing validated file with bounded buffers and atomic replacement.
+
+    The optional signature guards against ordinary concurrent modifications;
+    it is not a filesystem transaction across the two files.
+    """
+    if expected is not None and file_signature(source)!=expected:raise ValueError('Arquivo de perfis mudou durante o salvamento')
+    destination.parent.mkdir(parents=True,exist_ok=True)
+    fd,name=tempfile.mkstemp(prefix=destination.name+'.',suffix='.tmp',dir=destination.parent)
+    try:
+        with os.fdopen(fd,'wb') as f, source.open('rb') as prior:
+            total=0
+            while True:
+                block=prior.read(65536)
+                if not block:break
+                total+=len(block)
+                if total>LIMIT:raise ValueError('Perfis excedem limite de 64 MiB')
+                f.write(block)
+            f.flush();os.fsync(f.fileno())
+        if expected is not None and file_signature(source)!=expected:raise ValueError('Arquivo de perfis mudou durante o salvamento')
+        os.replace(name,destination)
+    finally:
+        if os.path.exists(name):os.unlink(name)
+
 def save(path,db,backup=True):
     data=json.dumps(db,ensure_ascii=False,indent=2,allow_nan=False).encode('utf-8')
     if len(data)>LIMIT: raise ValueError('Perfis excedem limite de 64 MiB')
     if path.exists() and backup:
-        read_db(path)
-        atomic_bytes(path.with_suffix('.bak'),path.read_bytes())
+        signature=file_signature(path);read_db(path)
+        atomic_copy(path,path.with_suffix('.bak'),signature)
+        if file_signature(path)!=signature:raise ValueError('Arquivo de perfis mudou durante o salvamento')
     atomic_bytes(path,data)
 
 def recover(path,db):
@@ -125,9 +150,7 @@ class ProfileWriter:
             # Prior state was loaded/validated, or written atomically by this writer.
             # Revalidate before any replacement to retain the original recovery guarantees.
             read_db(self.path)
-            prior=self.path.read_bytes()
-            if file_signature(self.path)!=self.signature:raise ValueError('Arquivo de perfis mudou durante o salvamento')
-            atomic_bytes(self.path.with_suffix('.bak'),prior)
+            atomic_copy(self.path,self.path.with_suffix('.bak'),self.signature)
         if file_signature(self.path)!=self.signature:raise ValueError('Arquivo de perfis mudou durante o salvamento')
         atomic_bytes(self.path,data)
         self.signature=file_signature(self.path);self.saved=snapshot;self.writes+=1
