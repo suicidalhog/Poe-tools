@@ -1,5 +1,6 @@
 import tempfile,unittest
 from pathlib import Path
+from unittest.mock import patch
 import linux_preflight as lp
 
 class LinuxPreflightTests(unittest.TestCase):
@@ -18,5 +19,9 @@ class LinuxPreflightTests(unittest.TestCase):
             p=Path(d)/'file';p.touch()
             self.assertFalse(lp.inspect(True,{'WRAECLAST_DATA_DIR':str(p)})['ok'])
     def test_wayland_warning(self):
-        r=lp.inspect(True,{'XDG_SESSION_TYPE':'wayland'})
+        desktop_info=lp.platform_support.desktop_info
+        with patch.object(lp.platform_support,'desktop_info',side_effect=lambda env:desktop_info(env,system='linux')):
+            r=lp.inspect(True,{'XDG_SESSION_TYPE':'wayland'})
         self.assertEqual(r['session'],'wayland');self.assertTrue(any('Wayland' in x for x in r['warnings']))
+    def test_windows_session_ignores_wayland_variable(self):
+        self.assertEqual(lp.platform_support.desktop_info({'XDG_SESSION_TYPE':'wayland'},system='win32')['session'],'windows')

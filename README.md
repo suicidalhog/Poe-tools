@@ -13,3 +13,6 @@ sh INICIAR_LINUX.sh --teste
 `--teste` usa perfil temporário offline, removido ao fechar. Uso persistente: `sh INICIAR_LINUX.sh --offline`. Na raiz, com o overlay fechado, execute `sh GERAR_RETORNO_LINUX.sh --quick` ou retire `--quick` para coleta completa. Revise o ZIP de retorno e envie junto ao formulário preenchido, nunca publique logs privados.
 
 [Guia Linux e publicação](Documentacao/40_LINUX_HANDOFF_063.md) · [Manual](LEIA-ME.md) · [Estado](PROJECT_STATE.md)
+
+## GitHub Actions
+A revisão de compatibilidade da v0.63-dev corrige três problemas de portabilidade dos testes (Wayland, UTF-8 e intervalo monotônico). Consulte [Actions](https://github.com/suicidalhog/Poe-tools/actions) para resultados por commit; [CI.md](https://github.com/suicidalhog/Poe-tools/blob/main/CI.md) no repositório descreve a matriz. A aprovação do CI não certifica gameplay real.

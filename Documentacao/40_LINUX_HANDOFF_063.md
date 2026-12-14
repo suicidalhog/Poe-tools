@@ -16,7 +16,10 @@ Wayland puro, fixação sobre o jogo, hotkeys globais Linux e desempenho físico
 Feche o aplicativo e, na raiz, execute `sh GERAR_RETORNO_LINUX.sh` (ou `--quick` para testes sem GUI e benchmark). Revise `RETORNO_AUTOMATICO_REVISAR.zip` e preencha `PREENCHER_RETORNO.md` separadamente. Nunca envie console privado, credenciais, perfis ou clipboard. Testes de motores e fontes externas são opt-in conforme LEIA-ME. Sete gates continuam abertos.
 
 ## Publicação opcional
-Não houve criação de repositório nesta sessão: o conector disponível permite modificar repositórios existentes, não criá-los. O publicador exige Git, GitHub CLI autenticada e identidade Git configurada. Por padrão, cria repositório privado; o proprietário pode convidar o colaborador. Use `--public` somente se desejar publicar código para qualquer pessoa. Não reutiliza repositório existente e não há force push. Verifica hashes e copia exclusivamente os arquivos da entrega a uma pasta temporária; não usa dados de perfil nem arquivos extras.
+
+**Atualização:** o repositório dedicado [Poe-tools](https://github.com/suicidalhog/Poe-tools) foi publicado. O ZIP nesta revisão inclui correções dos testes encontradas pelo GitHub Actions. As instruções abaixo descrevem o publicador original para criar outro repositório; não o utilize para sobrescrever o existente.
+
+Contexto histórico da primeira entrega: o conector disponível não permitia criar repositórios. O publicador exige Git, GitHub CLI autenticada e identidade Git configurada. Por padrão, cria repositório privado; o proprietário pode convidar o colaborador. Use `--public` somente se desejar publicar código para qualquer pessoa. Não reutiliza repositório existente e não há force push. Verifica hashes e copia exclusivamente os arquivos da entrega a uma pasta temporária; não usa dados de perfil nem arquivos extras.
 
 ```sh
 python3 -B PUBLICAR_GITHUB.py

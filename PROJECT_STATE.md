@@ -1,3 +1,7 @@
+# Atualização de compatibilidade — 0.63-dev CI
+
+Repositório dedicado publicado em https://github.com/suicidalhog/Poe-tools. Primeiro CI do commit `8d4b29e8fc0f3b000580ed390731a0fb3fc4df95`: Ubuntu 3.11 e 3.13 e GUI nativa Windows/Ubuntu aprovados; regressão Windows detectou teste de Wayland dependente do host, leitura de JSON sem UTF-8 explícito e intervalo monotônico nulo em duas amostras consecutivas (Python 3.11). Corrigidos os três testes sem alterar a lógica de produção; adicionado teste da sessão Windows. O novo lote será avaliado pelo Actions. Sete gates permanecem inalterados.
+
 # Estado atual — Wraeclast 0.63-dev
 
 Entrega Linux: preflight sem rede, modo `--teste` isolado, validação de metadados do cache, guia de retorno, publicador opcional privado por padrão. GitHub sem repositório dedicado; criação não disponível no conector. Sete gates abertos; catálogos reais, mercado, motores e gameplay pendentes.

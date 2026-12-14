@@ -1,4 +1,4 @@
-import tempfile,unittest
+import tempfile,time,unittest
 from pathlib import Path
 from resource_monitor import snapshot,delta,report
 from bounded_cache import BranchCache
@@ -12,7 +12,13 @@ class FakeWidget:
 class ResourceTests(unittest.TestCase):
     def test_live_snapshot(self):
         with tempfile.TemporaryDirectory() as d:
-            a=snapshot(d);b=snapshot(d);self.assertGreater(a['total'],0);self.assertGreaterEqual(delta(a,b)['cpu_percent'],0)
+            a=snapshot(d)
+            # Windows/Python 3.11 may report identical monotonic timestamps for back-to-back snapshots.
+            time.sleep(0.05)
+            b=snapshot(d)
+            self.assertGreater(b['wall'],a['wall'])
+            self.assertGreater(a['total'],0)
+            self.assertGreaterEqual(delta(a,b)['cpu_percent'],0)
     def test_missing(self):
         a={'wall':1,'cpu':2,'rss':None,'io':None,'free':None,'total':None,'platform':'other'};b=a|{'wall':3,'cpu':3}
         x=delta(a,b);self.assertEqual(x['cpu_percent'],50);self.assertIsNone(x['io']);self.assertIn('indisponível',report(x));self.assertIn('GPU',report(x))

@@ -16,14 +16,31 @@
   "updater_from_062": "dry-run passed, 6 files; apply not exercised",
   "quick_return": "passed",
   "release_gates": "7 open, unchanged",
-  "github_publication": "not performed: no dedicated repository and no creation action",
+  "github_publication": "published: https://github.com/suicidalhog/Poe-tools/commit/8d4b29e8fc0f3b000580ed390731a0fb3fc4df95",
   "not_retested": [
     "full GUI suite",
     "Chromium",
     "physical Linux/Windows gameplay",
     "real engines",
     "real catalogs",
-    "benchmark",
-    "actual GitHub push"
-  ]
+    "benchmark"
+  ],
+  "github_ci_initial": {
+    "offline_run": 49307889937,
+    "native_run": 49307889854,
+    "ubuntu_3.11": "success",
+    "ubuntu_3.13": "success",
+    "windows_3.11": "failure: test_wayland_warning, test_export, test_live_snapshot",
+    "windows_3.13": "failure: test_wayland_warning, test_export",
+    "native_windows": "success",
+    "native_ubuntu": "success",
+    "fix": "deterministic Wayland simulation, explicit UTF-8 decoding, positive elapsed sampling, new Windows session test",
+    "post_fix_ci": "see Actions for the new commit"
+  },
+  "post_fix_local": {
+    "unit_tests": 871,
+    "failed": 0,
+    "backend": "passed (simulated)",
+    "targeted_regression": 16
+  }
 }
