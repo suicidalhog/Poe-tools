@@ -1,0 +1,58 @@
+{
+  "version": "0.46-dev",
+  "unit": {
+    "status": "passed",
+    "tests": 651
+  },
+  "gui": {
+    "smoke_043_inventory_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.457
+    },
+    "smoke_029_adaptive_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.708
+    },
+    "smoke_033_methods_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.156
+    },
+    "smoke_036_bench_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.011
+    },
+    "smoke_042_ready_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.391
+    },
+    "smoke_025_roulette_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.89
+    }
+  },
+  "backend_fixture": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 1.425
+  },
+  "web": {
+    "status": "not_requested"
+  },
+  "benchmark": {
+    "status": "not_requested"
+  },
+  "scope": "Targeted Linux/Xvfb synthetic fixtures; no real market, engines, Windows or gameplay.",
+  "updater": {
+    "0.7.3": "passed",
+    "0.45-dev": "passed",
+    "reapply": "passed"
+  },
+  "release_gates": "7 blocked; unchanged",
+  "quick_return": "passed"
+}

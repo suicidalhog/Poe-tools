@@ -1,0 +1,27 @@
+# Estado atual — Wraeclast 0.63-dev
+
+Entrega Linux: preflight sem rede, modo `--teste` isolado, validação de metadados do cache, guia de retorno, publicador opcional privado por padrão. GitHub sem repositório dedicado; criação não disponível no conector. Sete gates abertos; catálogos reais, mercado, motores e gameplay pendentes.
+
+# Estado atual — Wraeclast 0.62-dev
+
+Monitor de recursos sob demanda (CPU do processo, RAM residente/working set, I/O atribuído, espaço do volume de dados; GPU/frametime indisponíveis), janela única e cancelamento de amostra ao fechar. Quatro diálogos usam polling exclusivamente enquanto há worker; metas de crafting preservam verificação de contexto com intervalo ocioso de 1 s e não repetem avisos. Solver adaptativo: cache LRU limitado a 128 estados de pool e 2048 entradas de ramos, limite verificado antes de expandir a lista de transições, descarte de estados não alcançáveis antes do cálculo de materiais. Benchmark sintético de 12 afixos, 1055 estados e 5480 transições: pico rastreado de 1183064 para 698376 bytes, mesmo resultado exato. Não representa RSS total nem jogo. Sem dependências novas. Veja guia 39.
+
+Bloqueios: catálogos reais, preços, motores, Windows, GPU, SSD físico e gameplay continuam pendentes. Próximos blocos: indexação persistente com invalidação segura, redução de revalidações de cache/CPU e I/O, telemetria GPU/frametime via fontes permitidas, organização de módulos e retorno às receitas especiais e mercado. Sete gates preservados.
+
+## Histórico imediato
+
+### Wraeclast 0.61-dev
+
+Implementado: Gaming temporário (polling ocioso 750 ms, pausa de auto-sync e OAuth, log mais espaçado, roleta sem animações); gate de um worker pesado para Data Hub, CLI, crafting, ofertas, feed e inventário, sem fila acumulada; descarte de resultado de busca fora do contexto. Cache gzip com encoding por registros e escrita atômica; SHA-256 canônico por partes; validação versionada sem segunda serialização completa em memória. Cache anterior legível. Preserva preferências, roleta e todo o código da 0.60. 11 novos testes, smoke 061 e benchmark sintético documentados no guia 38; pico adicional rastreado caiu de 18.99 MB para 0.52 MB, tempo de gravação subiu de 108 para 152 ms. Não representa RSS total, FPS, GPU ou SSD físico. O slot não controla cálculos síncronos, hotkeys ou IPC WebView.
+
+Bloqueios: DNS externo ainda indisponível para catálogos completos, preços e motores reais pendentes, Windows e gameplay não certificados. Próximos passos: telemetria opt-in, redução de leitura e picos de solvers, callbacks ociosos de diálogos, catálogos reais de crafting e economia. Sete gates preservados byte a byte. Ver TEST_REPORT_061.json e guia 38.
+
+## Histórico imediato
+
+# Estado atual — Wraeclast 0.60-dev
+
+Implementado: revisão de arquitetura nativa, módulos de diálogo importados sob demanda, modos Econômico/Equilibrado/Responsivo, paletas Wraeclast/Grafite/Alto contraste, fonte principal 9–13, fixação persistente, animação opcional, fila adaptativa limitada a 64 mensagens por callback, cronômetro de campanha somente ativo, monitor e HUD com frequência adaptativa, pausa DNS por host com retry explícito sem limpar backoff HTTP, histórico undo limitado e resetado nas substituições programáticas. Armazenamento com snapshot estrutural (strings imutáveis compartilhadas), comparação sem releitura ou serialização quando inalterado, gravação compacta com backup atômico e proteção best-effort contra alterações externas. Modo leve existente integra modo Econômico e pausa explicitamente auto-sync/log. Hotkeys Windows aguardam mensagens com timeout de 500 ms (não validadas no Windows). 12 testes novos e smoke 060. Guia 37; roadmap 22 preservado.
+
+Bloqueios: catálogo completo real ainda não validado (DNS de ambiente), mercados/motores reais, Windows e gameplay pendentes. Não há benchmark físico de GPU/SSD/FPS. Próximas prioridades: fonte de economia autorizada, receitas especiais e otimização de memória/picos no processamento de catálogos reais, empacotamento e validação Windows/Linux. Sete gates permanecem abertos byte a byte. Consulte TEST_REPORT_060.json.
+
+Histórico imediato: v0.59 introduziu seleção de bases/mods RePoE por commit/patch declarado e validação de integridade; probabilidades continuam condicionais ao modelo ordinário.

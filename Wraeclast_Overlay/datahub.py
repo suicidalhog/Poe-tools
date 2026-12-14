@@ -1,0 +1,200 @@
+"""Read-only data providers; bounded, conditional cache; no private endpoints."""
+import json, gzip, time, hashlib, os, re, threading, math
+from pathlib import Path
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.error import HTTPError, URLError
+import socket, ssl
+from urllib.parse import urlsplit, urlencode, quote
+from email.utils import parsedate_to_datetime
+import storage, economy, tempfile
+from json_stream import chunks
+MAX=24*1024*1024
+UA='WraeclastOverlay/0.6 (personal read-only companion)'
+TREES={'PoE 1': 'https://raw.githubusercontent.com/grindinggear/skilltree-export/master/data.json','PoE 2':'https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/main/data.json'}
+ATLAS='https://raw.githubusercontent.com/grindinggear/atlastree-export/master/data.json'
+REPOE='https://repoe-fork.github.io/'
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs): return None
+
+def request_json(url,headers=None,timeout=15):
+    p=urlsplit(url)
+    if p.scheme!='https' and not (p.scheme=='http' and p.hostname in ('127.0.0.1','localhost')):raise ValueError('Use HTTPS ou localhost')
+    if p.username or p.password or p.fragment:raise ValueError('URL inválida')
+    req=Request(url,headers={'User-Agent':UA,'Accept':'application/json',**(headers or {})})
+    with build_opener(NoRedirect()).open(req,timeout=timeout) as r:
+        raw=r.read(MAX+1)
+        if len(raw)>MAX:raise ValueError('Resposta acima de 24 MiB')
+        return json.loads(raw),dict(r.headers.items())
+
+def header(h,k,default=''):
+    return next((v for a,v in h.items() if a.lower()==k.lower()),default)
+
+def retry_after(value):
+    try:
+        seconds=float(value)
+        return max(0,seconds) if math.isfinite(seconds) else 0
+    except (ValueError,TypeError):
+        try:return max(0,parsedate_to_datetime(value).timestamp()-time.time())
+        except Exception:return 0
+
+def catalog(game):
+    if game not in TREES:raise ValueError('Jogo inválido')
+    prefix=REPOE+('poe2/' if game=='PoE 2' else '')
+    files={'tree':TREES[game],'bases':prefix+'base_items.min.json','gems':prefix+('skill_gems.min.json' if game=='PoE 2' else 'gems_minimal.min.json'),'mods':prefix+'mods.min.json','areas':prefix+'world_areas.min.json'}
+    if game=='PoE 1':files['atlas']=ATLAS
+    return files
+
+def validate(kind,obj):
+    if kind in ('tree','atlas'):
+        if not isinstance(obj,dict) or not isinstance(obj.get('nodes'),dict) or not obj['nodes']:raise ValueError('Árvore sem nodes válidos')
+    elif kind=='leagues':economy.leagues(obj)
+    elif kind=='prices':economy.prices(obj)
+    elif kind=='unique':unique_rows(obj)
+    elif not isinstance(obj,(dict,list)) or not obj or isinstance(obj,dict) and 'error' in obj:raise ValueError('Catálogo vazio ou inválido')
+
+class Cache:
+    def __init__(self,folder,fetch=request_json):self.folder=Path(folder);self.fetch=fetch;self.fail={};self.failures={};self.dns_pause={};self.lock=threading.RLock()
+    def postpone(self,url,now,minimum=0):
+        count=min(self.failures.get(url,0)+1,6);self.failures[url]=count
+        self.fail[url]=now+max(minimum,min(86400,3600*2**(count-1)))
+    def reset_dns(self):
+        """Explicit retry, without clearing HTTP rate-limit or TLS backoff."""
+        with self.lock:self.dns_pause.clear()
+    def path(self,url):return self.folder/(hashlib.sha256(url.encode()).hexdigest()+'.json.gz')
+    def read(self,url):
+        try:
+            with gzip.open(self.path(url),'rb') as f: raw=f.read(MAX+2*1024*1024+1)
+            if len(raw)>MAX+2*1024*1024:raise ValueError('Cache excessivo')
+            v=json.loads(raw)
+            if not isinstance(v,dict) or v.get('url')!=url:return None
+            # Reject corrupt metadata before TTL/conditional-header arithmetic.
+            for key,default in (('checked',None),('fetched',0),('maxage',0)):
+                value=v.get(key,default)
+                if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or value<0:return None
+            if any(not isinstance(v.get(key,''),str) or '\r' in v.get(key,'') or '\n' in v.get(key,'') for key in ('etag','modified')):return None
+            return v
+        except Exception:return None
+    def write(self,url,obj):
+        self.folder.mkdir(parents=True,exist_ok=True)
+        path=self.path(url);fd,name=tempfile.mkstemp(prefix=path.name+'.',suffix='.tmp',dir=self.folder)
+        try:
+            with os.fdopen(fd,'wb') as f:
+                with gzip.GzipFile(fileobj=f,mode='wb',compresslevel=3,filename='',mtime=0) as packed:
+                    total=0
+                    for b in chunks(obj):
+                        total+=len(b)
+                        if total>MAX+2*1024*1024:raise ValueError('Cache excessivo')
+                        packed.write(b)
+                f.flush();os.fsync(f.fileno())
+            os.replace(name,path)
+        finally:
+            if os.path.exists(name):os.unlink(name)
+        files=sorted(self.folder.glob('*.json.gz'),key=lambda p:p.stat().st_mtime)
+        total=sum(p.stat().st_size for p in files)
+        for p in files:
+            if total<=96*1024*1024:break
+            if p!=self.path(url):size=p.stat().st_size;p.unlink();total-=size
+    def get(self,url,kind,ttl,headers=None):
+        with self.lock:
+            old=self.read(url);now=time.time()
+            if old:
+                try:
+                    if old.get('schema_version',1)!=1 or old.get('kind',kind)!=kind:raise ValueError('Cache incompatível')
+                    validate(kind,old['data'])
+                except (ValueError,TypeError,KeyError):old=None
+            if old and now-old['checked']<max(ttl,old.get('maxage',0)):
+                return old,'cache; origem antiga' if now-old.get('fetched',0)>=ttl else 'cache'
+            if self.fail.get(url,0)>now:return old,'cache antigo / pausa após falha' if old else 'pausa após falha'
+            host=urlsplit(url).hostname
+            if host and self.dns_pause.get(host,0)>now:return old,'cache antigo / pausa DNS do servidor' if old else 'sem cache / pausa DNS do servidor'
+            h=dict(headers or {})
+            if old and old.get('etag'):h['If-None-Match']=old['etag']
+            if old and old.get('modified'):h['If-Modified-Since']=old['modified']
+            try:
+                data,resp=self.fetch(url,h);validate(kind,data);self.dns_pause.pop(host,None)
+                m=re.search(r'max-age=(\d+)',header(resp,'Cache-Control'),re.I)
+                received=time.time();origin=received;basis='receipt'
+                try:
+                    supplied=float(header(resp,'X-Wraeclast-Fetched',''))
+                    if math.isfinite(supplied) and 0<supplied<=received:origin=supplied;basis='backend-collection'
+                except (ValueError,TypeError):pass
+                v={'schema_version':1,'kind':kind,'url':url,'checked':received,'fetched':origin,'fetched_basis':basis,'etag':header(resp,'ETag'),'modified':header(resp,'Last-Modified'),'maxage':int(m[1]) if m else 0,'data':data}
+                self.write(url,v);self.fail.pop(url,None);self.failures.pop(url,None);return v,'atualizado' if received-origin<ttl else 'recebido; origem antiga'
+            except HTTPError as e:
+                try:
+                    if e.code==304 and old:
+                        old['checked']=now;old['schema_version']=1;old['kind']=kind;self.write(url,old);self.fail.pop(url,None);self.failures.pop(url,None);return old,'revalidado (304)'
+                    self.postpone(url,now,retry_after(e.headers.get('Retry-After','') if e.headers else ''))
+                    return old,f'HTTP {e.code}; cache antigo' if old else f'HTTP {e.code}; sem cache'
+                finally:e.close()
+            except Exception as e:
+                reason=e.reason if isinstance(e,URLError) else e
+                if host and isinstance(reason,socket.gaierror):
+                    # Only DNS failures share a short circuit across URLs; HTTP/TLS
+                    # failures preserve their separate origin-specific backoff.
+                    if len(self.dns_pause)>=128:self.dns_pause={k:v for k,v in self.dns_pause.items() if v>now}
+                    if len(self.dns_pause)<128:self.dns_pause[host]=now+120
+                    else:self.postpone(url,now)
+                else:self.postpone(url,now)
+                detail=('DNS' if isinstance(reason,socket.gaierror) else 'TLS/certificado' if isinstance(reason,ssl.SSLError) else 'timeout' if isinstance(reason,TimeoutError) else type(reason).__name__)
+                return old,('cache antigo; ' if old else 'sem cache; ')+type(e).__name__+' ('+detail+')'
+
+def unique_rows(obj):
+    if not isinstance(obj,dict) or not isinstance(obj.get('lines'),list):raise ValueError('Formato de uniques inválido')
+    out=[]
+    for x in obj['lines']:
+        if not isinstance(x,dict) or not isinstance(x.get('name'),str):continue
+        for field,unit in [('divineValue','Divine'),('chaosValue','Chaos'),('primaryValue',None)]:
+            v=x.get(field)
+            if isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) and v>=0:
+                primary=(obj.get('core') or {}).get('primary') if isinstance(obj.get('core'),dict) else None
+                out.append({'name':x['name'],'base':x.get('baseType',''),'variant':x.get('variant',''),'corrupted':x.get('corrupted'), 'price':v,'unit':unit or primary or 'referência primária não identificada','listings':x.get('listingCount')});break
+    if not out:raise ValueError('Nenhuma cotação válida')
+    return out
+
+UNIQUE={'PoE 1':['UniqueWeapon','UniqueArmour','UniqueAccessory','UniqueJewel','UniqueFlask'],'PoE 2':['UniqueWeapons','UniqueArmours','UniqueAccessories','UniqueJewels','UniqueFlasks','UniqueCharms']}
+def market_path(game,league=None,category='Currency',kind='exchange'):
+    if game not in TREES:raise ValueError('Jogo inválido')
+    pre='/'+('poe1' if game=='PoE 1' else 'poe2')+'/api/economy/'
+    if league is None:return pre+'leagues'
+    if not league.strip() or len(league)>100:raise ValueError('Liga inválida')
+    if kind=='exchange' and category in economy.CATEGORIES[game]:end='exchange/current/overview'
+    elif kind=='unique' and category in UNIQUE[game]:end='stash/current/item/overview'
+    else:raise ValueError('Categoria inválida')
+    return pre+end+'?'+urlencode({'league':league,'type':category})
+
+def backend_url(base,path):
+    base=base.strip().rstrip('/');p=urlsplit(base)
+    if not p.hostname or p.username or p.password or p.query or p.fragment or (p.scheme!='https' and not(p.scheme=='http' and p.hostname in ('127.0.0.1','localhost'))):raise ValueError('Backend HTTPS ou localhost obrigatório')
+    return base+path
+
+def backend_headers():
+    token=os.getenv('WRAECLAST_BACKEND_TOKEN','')
+    return {'Authorization':'Bearer '+token} if token else {}
+
+def official_character(game,name):
+    # Only a token legitimately issued to this registered application, supplied by the operator.
+    token=os.getenv('WRAECLAST_GGG_TOKEN');client=os.getenv('WRAECLAST_GGG_CLIENT_ID');contact=os.getenv('WRAECLAST_GGG_CONTACT')
+    if not all((token,client,contact)):raise ValueError('OAuth GGG ainda não configurado')
+    if any('\n' in v or '\r' in v for v in (token,client,contact)):raise ValueError('Credenciais inválidas')
+    realm='/poe2' if game=='PoE 2' else ''
+    url='https://api.pathofexile.com/character'+realm+'/'+quote(name,safe='')
+    data,_=request_json(url,{'Authorization':'Bearer '+token,'User-Agent':f'OAuth {client}/0.6 (contact: {contact})'})
+    char=data.get('character') if isinstance(data,dict) else None
+    if not isinstance(char,dict) or char.get('name')!=name:raise ValueError('Personagem não confirmado')
+    return char
+
+def search_records(kind,obj,query,limit=35):
+    q=query.strip().casefold()
+    if not q:return []
+    src=obj.get('nodes',{}) if kind in ('tree','atlas') else obj
+    it=src.items() if isinstance(src,dict) else enumerate(src) if isinstance(src,list) else []
+    result=[]
+    for key,value in it:
+        if not isinstance(value,dict):continue
+        name=value.get('name') or value.get('display_name') or value.get('base_type') or ''
+        text=json.dumps(value,ensure_ascii=False,separators=(',',':'))
+        if q in (str(key)+' '+str(name)+' '+text).casefold():
+            result.append((str(key),str(name),text[:1700]))
+            if len(result)>=limit:break
+    return result

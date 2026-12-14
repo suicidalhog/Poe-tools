@@ -1,0 +1,47 @@
+{
+  "scope": "Linux offline, handoff helper quick; no GUI, web, live engines, market or gameplay",
+  "checks": {
+    "unit": {
+      "status": "passed",
+      "exit_code": 0,
+      "tests": 604,
+      "duration_seconds": 6.154
+    },
+    "backend_fixture": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 0.923
+    },
+    "gui": {},
+    "benchmark": {
+      "status": "not_requested"
+    },
+    "web": {
+      "status": "not_requested"
+    },
+    "diagnostic": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 0.781
+    }
+  },
+  "identity": {
+    "baseline": "0.41-dev",
+    "manifest_sha256": "ca8c9d8ea206ab078a50423365c843d2acd1bb6ea5a3ae07b05e81f1c184e3ef",
+    "tracked_files": 197,
+    "modified_tracked_files": [],
+    "missing_tracked_files": [],
+    "release_gates_sha256": "adf3066b679a576e6bcca1c8e3e173e8e8d52631ee05c12930041bf5f8b74e69"
+  },
+  "reproduce_test_validation_runner": {
+    "status": "passed",
+    "tests": 5
+  },
+  "return_zip_names": [
+    "diagnostico.json",
+    "testes_e_desempenho.json",
+    "IDENTIFICACAO.json",
+    "PREENCHER_RETORNO.md"
+  ],
+  "raw_console_in_return_zip": false
+}

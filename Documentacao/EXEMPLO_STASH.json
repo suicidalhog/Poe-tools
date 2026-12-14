@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "game": "PoE 2",
+  "league": "Standard",
+  "source": "Exemplo fictício",
+  "items": [
+    {
+      "id": "currency-1",
+      "tab": "Currency",
+      "kind": "exchange",
+      "category": "Currency",
+      "name": "Divine Orb",
+      "quantity": 3
+    },
+    {
+      "id": "gear-1",
+      "tab": "Equipamentos",
+      "kind": "item",
+      "quantity": 1,
+      "item_text": "Rarity: Rare\nTest Ring\nIron Ring\n--------\nItem Level: 80\n--------\n+80 to maximum Life"
+    }
+  ]
+}

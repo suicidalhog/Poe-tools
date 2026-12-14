@@ -1,0 +1,53 @@
+{
+  "version": "0.29-dev",
+  "environment": "Linux / Xvfb / Python 3.13.5, fixtures sintéticas",
+  "baseline_tests": 399,
+  "unit": {
+    "status": "passed",
+    "tests": 422
+  },
+  "gui": {
+    "smoke_025_roulette_ui.py": {
+      "status": "passed"
+    },
+    "smoke_015_ui.py": {
+      "status": "passed"
+    },
+    "smoke_029_adaptive_ui.py": {
+      "status": "passed"
+    },
+    "smoke_029_roulette_ui.py": {
+      "status": "passed"
+    },
+    "smoke_028_leveling_ui.py": {
+      "status": "passed"
+    },
+    "smoke_offer_018_ui.py": {
+      "status": "passed"
+    }
+  },
+  "backend_fixture": "passed",
+  "update_073": "passed",
+  "update_028": "passed",
+  "reinstall_029": "passed",
+  "gates": {
+    "status": "blocked_as_expected",
+    "count": 7,
+    "sha256": "adf3066b679a576e6bcca1c8e3e173e8e8d52631ee05c12930041bf5f8b74e69"
+  },
+  "not_repeated": [
+    "remaining GUI checks",
+    "web browser tests",
+    "benchmark"
+  ],
+  "not_validated": [
+    "real market",
+    "real game catalogs",
+    "real PoB and PoE2Brain",
+    "Windows and Linux gameplay"
+  ],
+  "notes": [
+    "Initial sensitivity fixture expectation was corrected from -41/6 to -35/6 after checking the exact outcomes.",
+    "Fixture adaptive probability 7/24 versus best fixed 1/4 under the same synthetic model."
+  ]
+}

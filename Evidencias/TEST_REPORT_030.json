@@ -1,0 +1,17 @@
+{
+  "version": "0.30-dev",
+  "unit": {
+    "status": "passed",
+    "tests": 430
+  },
+  "gui": {
+    "smoke_030_builder_ui.py": "passed",
+    "smoke_029_roulette_ui.py": "passed"
+  },
+  "updater": {
+    "0.7.3": "passed",
+    "0.29-dev": "passed"
+  },
+  "release_gates": "7 open (expected)",
+  "scope": "Linux/Xvfb, offline, synthetic inputs. Full GUI suite, Web, actual engines, markets and gameplay not run. No third-party code copied."
+}

@@ -1,0 +1,75 @@
+{
+  "version": "0.57-dev",
+  "unit": {
+    "status": "passed",
+    "tests": 808
+  },
+  "backend_fixture": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 1.656
+  },
+  "web": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 3.648
+  },
+  "gui": {
+    "smoke_025_roulette_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.015
+    },
+    "smoke_050_upgrade_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.207
+    },
+    "smoke_051_build_data_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.149
+    },
+    "smoke_053_generated_items_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.944
+    },
+    "smoke_054_gem_tree_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.755
+    },
+    "smoke_055_composition_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.887
+    },
+    "smoke_056_tree_source_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.785
+    },
+    "smoke_057_gem_source_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.801
+    }
+  },
+  "benchmark": {
+    "status": "not_requested"
+  },
+  "scope": "Targeted Linux/Xvfb, synthetic RePoE-format inputs. No live catalog, engines, market or gameplay.",
+  "source_research": {
+    "schema": "https://github.com/repoe-fork/repoe/blob/master/RePoE/docs/gems.md",
+    "source_real_validated": false,
+    "network": "getent hosts repoe-fork.github.io returned no address"
+  },
+  "updater": {
+    "0.7.3": "passed",
+    "0.56-dev": "passed",
+    "reapply": "passed"
+  },
+  "quick_return": "passed",
+  "release_gates": "7 blocked; unchanged"
+}

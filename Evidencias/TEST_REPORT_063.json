@@ -1,0 +1,29 @@
+{
+  "version": "0.63-dev",
+  "unit_tests": {
+    "passed": 870,
+    "failed": 0,
+    "executions": 2
+  },
+  "linux_preflight": {
+    "headless": true,
+    "xvfb_display": true
+  },
+  "targeted_gui": {
+    "smoke_062_resources_ui.py": "passed"
+  },
+  "backend": "passed (simulated)",
+  "updater_from_062": "dry-run passed, 6 files; apply not exercised",
+  "quick_return": "passed",
+  "release_gates": "7 open, unchanged",
+  "github_publication": "not performed: no dedicated repository and no creation action",
+  "not_retested": [
+    "full GUI suite",
+    "Chromium",
+    "physical Linux/Windows gameplay",
+    "real engines",
+    "real catalogs",
+    "benchmark",
+    "actual GitHub push"
+  ]
+}

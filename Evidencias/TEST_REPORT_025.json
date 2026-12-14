@@ -1,0 +1,10 @@
+{
+  "version": "0.25-dev",
+  "environment": "Linux / Xvfb; offline fixtures",
+  "unit": {"status":"passed","tests":367},
+  "gui_retested": {"smoke_025_roulette_ui.py":"passed","smoke_build_021_ui.py":"passed","smoke_suite_ui.py":"passed"},
+  "backend_fixture":"passed",
+  "update_024_to_025":"passed (360 before; 367 after; backup; dry-run 0 changes)",
+  "release_gates_sha256":"adf3066b679a576e6bcca1c8e3e173e8e8d52631ee05c12930041bf5f8b74e69",
+  "not_retested":"remaining GUI suite, benchmarks, Windows, actual market, PoB and gameplay"
+}

@@ -1,0 +1,79 @@
+{
+  "version": "0.58-dev",
+  "unit": {
+    "status": "passed",
+    "tests": 822
+  },
+  "gui": {
+    "smoke_025_roulette_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.407
+    },
+    "smoke_050_upgrade_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.466
+    },
+    "smoke_051_build_data_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.324
+    },
+    "smoke_054_gem_tree_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.494
+    },
+    "smoke_055_composition_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.451
+    },
+    "smoke_056_tree_source_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.539
+    },
+    "smoke_057_gem_source_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.434
+    },
+    "smoke_058_poe2_source_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.413
+    }
+  },
+  "backend_fixture": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 1.874
+  },
+  "web": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 3.701
+  },
+  "benchmark": {
+    "status": "not_requested"
+  },
+  "scope": "Targeted Linux/Xvfb, synthetic generated PoB-PoE2 Lua fixture. No live full source, engines, market or gameplay.",
+  "source_research": {
+    "sources": [
+      "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/dev/src/Modules/CalcTools.lua",
+      "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/dev/src/Data/Gems.lua",
+      "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/dev/src/Data/Skills/act_int.lua"
+    ],
+    "source_real_validated": false,
+    "network": "DNS failure on direct HTTPS fetch in container; source snippets reviewed via web"
+  },
+  "updater": {
+    "0.7.3": "passed",
+    "0.57-dev": "passed",
+    "reapply": "passed"
+  },
+  "quick_return": "passed",
+  "release_gates": "7 blocked; unchanged"
+}

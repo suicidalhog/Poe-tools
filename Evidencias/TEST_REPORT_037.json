@@ -1,0 +1,52 @@
+{
+  "unit": {
+    "status": "passed",
+    "exit_code": 0,
+    "tests": 549,
+    "duration_seconds": 4.468
+  },
+  "backend_fixture": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 0.706
+  },
+  "gui": {
+    "smoke_037_tree_budget_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.247
+    },
+    "smoke_035_variants_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.217
+    },
+    "smoke_036_integrated_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.343
+    },
+    "smoke_025_roulette_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.224
+    },
+    "smoke_028_leveling_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.041
+    },
+    "smoke_032_goal_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.644
+    }
+  },
+  "benchmark": {
+    "status": "not_requested"
+  },
+  "web": {
+    "status": "not_requested"
+  },
+  "coverage_note": "Full GUI/web run interrupted by host time limit; targeted GUI reruns only. Prior 036 report preserved."
+}

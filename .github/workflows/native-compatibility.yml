@@ -1,0 +1,51 @@
+name: Native GUI compatibility
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      WRAECLAST_OFFLINE: '1'
+      WRAECLAST_DIAGNOSTIC: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Verify original delivery manifest
+        run: python -B PUBLICAR_GITHUB.py
+      - name: Install Linux virtual display
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y xvfb xauth python3-tk
+      - name: Linux launcher and preflight
+        if: runner.os == 'Linux'
+        working-directory: Wraeclast_Overlay
+        run: |
+          sh INICIAR_LINUX.sh --headless-check
+          xvfb-run -a sh INICIAR_LINUX.sh --check
+      - name: Linux native GUI smokes
+        if: runner.os == 'Linux'
+        working-directory: Wraeclast_Overlay
+        run: |
+          xvfb-run -a python -B smoke_060_performance_ui.py
+          xvfb-run -a python -B smoke_061_gaming_ui.py
+          xvfb-run -a python -B smoke_062_resources_ui.py
+      - name: Windows Tkinter and SQLite
+        if: runner.os == 'Windows'
+        run: python -B -c "import tkinter as tk, sqlite3; root=tk.Tk(); root.withdraw(); root.update(); root.destroy(); print(sqlite3.sqlite_version)"
+      - name: Windows native GUI smokes
+        if: runner.os == 'Windows'
+        working-directory: Wraeclast_Overlay
+        run: |
+          python -B smoke_060_performance_ui.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B smoke_061_gaming_ui.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B smoke_062_resources_ui.py

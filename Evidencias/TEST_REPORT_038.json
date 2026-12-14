@@ -1,0 +1,59 @@
+{
+  "unit": {
+    "status": "passed",
+    "exit_code": 0,
+    "tests": 556,
+    "duration_seconds": 4.79
+  },
+  "backend_fixture": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 1.261
+  },
+  "gui": {
+    "smoke_038_overlay_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.154
+    },
+    "smoke_025_roulette_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.228
+    },
+    "smoke_028_leveling_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.022
+    },
+    "smoke_032_goal_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.54
+    },
+    "smoke_037_tree_budget_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.445
+    },
+    "smoke_034_collection_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.443
+    },
+    "smoke_023_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.052
+    }
+  },
+  "web": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 2.944
+  },
+  "benchmark": {
+    "status": "not_requested"
+  },
+  "coverage_note": "Testes GUI direcionados; WebView GTK/EdgeChromium real ausente. HTML testado no Chromium; contrato do host simulado. Sem gameplay."
+}

@@ -1,0 +1,122 @@
+{
+  "unit": {
+    "status": "passed",
+    "exit_code": 0,
+    "tests": 360,
+    "duration_seconds": 3.808
+  },
+  "backend_fixture": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 1.335
+  },
+  "gui": {
+    "smoke_crafting_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.386
+    },
+    "smoke_market_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.21
+    },
+    "smoke_loot_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.098
+    },
+    "smoke_suite_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.259
+    },
+    "smoke_011_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.012
+    },
+    "smoke_012_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.179
+    },
+    "smoke_013_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.318
+    },
+    "smoke_014_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.304
+    },
+    "smoke_015_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.591
+    },
+    "smoke_016_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.21
+    },
+    "smoke_reward_016_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.138
+    },
+    "smoke_offer_018_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.443
+    },
+    "smoke_session_019_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.303
+    },
+    "smoke_advisor_020_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.235
+    },
+    "smoke_build_021_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.03
+    },
+    "smoke_022_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.243
+    },
+    "smoke_023_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.209
+    },
+    "smoke_024_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 7.614
+    }
+  },
+  "benchmark": {
+    "status": "passed",
+    "exit_code": 0,
+    "measurement": {
+      "scope": "isolated fresh profile; offline; no game or external engines; hotkeys disabled",
+      "platform": "linux",
+      "initialization_seconds": 0.2652,
+      "sample_seconds": 5.0116,
+      "cpu_percent_one_logical_core": 1.1311,
+      "initial_rss_bytes": 118591488,
+      "peak_sampled_rss_bytes": 118595584,
+      "final_rss_bytes": 118595584,
+      "tabs": 18
+    },
+    "duration_seconds": 6.091
+  },
+  "note": "Checks executed in batches on Linux/Xvfb; initial combined run exceeded execution limit; smoke_suite initially failed with an explicit inherited data-dir override, passed after isolated rerun."
+}

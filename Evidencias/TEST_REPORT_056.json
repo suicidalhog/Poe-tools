@@ -1,0 +1,64 @@
+{
+  "version": "0.56-dev",
+  "unit": {
+    "status": "passed",
+    "tests": 795
+  },
+  "gui": {
+    "smoke_025_roulette_ui.py": {
+      "status": "passed",
+      "output": "UI: roleta integrada ao perfil, Build Intelligence e persistência OK"
+    },
+    "smoke_037_tree_budget_ui.py": {
+      "status": "passed",
+      "output": "Integrated UI: batch fake, resources, Web summary passed"
+    },
+    "smoke_050_upgrade_ui.py": {
+      "status": "passed",
+      "output": "Upgrade scenarios, Advisor, confirmed craft handoff and isolated leveling checklist OK"
+    },
+    "smoke_051_build_data_ui.py": {
+      "status": "passed",
+      "output": "Versioned gem requirements, CLI attributes, cohort ranking, unchanged PoB OK"
+    },
+    "smoke_053_generated_items_ui.py": {
+      "status": "passed",
+      "output": "Generated minimum-roll PoB items, ZIP export, roulette and stale-context rejection OK"
+    },
+    "smoke_054_gem_tree_ui.py": {
+      "status": "passed",
+      "output": "Support pair rules, passive expansion, XML export and roulette passed"
+    },
+    "smoke_055_composition_ui.py": {
+      "status": "passed",
+      "output": "Crafted item + support + tree composition, 8 scenarios, export and roulette passed"
+    },
+    "smoke_056_tree_source_ui.py": {
+      "status": "passed",
+      "output": "Pinned tree import, expansion, XML export and roulette passed"
+    }
+  },
+  "backend_fixture": {
+    "status": "passed"
+  },
+  "web": {
+    "status": "passed"
+  },
+  "benchmark": {
+    "status": "not_requested"
+  },
+  "scope": "Targeted Linux/Xvfb and synthetic graph/transport; no real engine/market/gameplay.",
+  "source_research": {
+    "PoE 1": "https://github.com/grindinggear/skilltree-export",
+    "PoE 2": "https://github.com/grindinggear/poe2-skilltree-export",
+    "live_download": "DNS resolution failed for raw.githubusercontent.com in both attempts",
+    "schema_real_validated": false
+  },
+  "updater": {
+    "0.7.3": "passed",
+    "0.55-dev": "passed",
+    "reapply": "passed"
+  },
+  "quick_return": "passed",
+  "release_gates": "7 blocked; unchanged"
+}

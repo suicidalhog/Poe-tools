@@ -1,0 +1,70 @@
+{
+  "version": "0.49-dev",
+  "scope": "Targeted Linux/Xvfb, synthetic fixtures; no real engine, market or gameplay",
+  "unit": {
+    "status": "passed",
+    "tests": 700
+  },
+  "gui": {
+    "smoke_049_templates_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.544
+    },
+    "smoke_048_build_mix_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.657
+    },
+    "smoke_037_tree_budget_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.425
+    },
+    "smoke_035_variants_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.482
+    },
+    "smoke_advisor_020_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.472
+    },
+    "smoke_025_roulette_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.892
+    },
+    "smoke_028_leveling_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.002
+    },
+    "smoke_032_goal_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.534
+    }
+  },
+  "backend_fixture": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 1.821
+  },
+  "web": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 4.325
+  },
+  "benchmark": {
+    "status": "not_requested"
+  },
+  "updater": {
+    "0.7.3": "passed",
+    "0.48-dev": "passed",
+    "reapply": "passed"
+  },
+  "quick_return": "passed",
+  "release_gates": "7 unchanged, open"
+}

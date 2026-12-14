@@ -1,0 +1,50 @@
+{
+  "version": "0.45-dev",
+  "unit": {
+    "status": "passed",
+    "tests": 641
+  },
+  "gui": {
+    "smoke_025_roulette_ui.py": {
+      "status": "passed",
+      "output": "UI: roleta integrada ao perfil, Build Intelligence e persistência OK"
+    },
+    "smoke_029_adaptive_ui.py": {
+      "status": "passed",
+      "output": "UI: receitas fixas/adaptativas, preços, orçamento e invalidação OK (fixtures)"
+    },
+    "smoke_033_methods_ui.py": {
+      "status": "passed",
+      "output": "Special methods UI OK"
+    },
+    "smoke_036_bench_ui.py": {
+      "status": "passed",
+      "output": "PoE1 terminal bench goal UI OK"
+    },
+    "smoke_042_ready_ui.py": {
+      "status": "passed",
+      "output": "Ready offer UI: search, apply, comparison and expiration guard OK"
+    },
+    "smoke_043_inventory_ui.py": {
+      "status": "passed",
+      "output": "Craft inventory coverage UI OK"
+    }
+  },
+  "backend_fixture": {
+    "status": "passed"
+  },
+  "web": {
+    "status": "not_requested"
+  },
+  "benchmark": {
+    "status": "not_requested"
+  },
+  "scope": "Targeted Linux/Xvfb and synthetic fixtures. No real engine/market/gameplay.",
+  "updater": {
+    "0.7.3": "passed",
+    "0.44-dev": "passed",
+    "reapply": "passed"
+  },
+  "quick_return": "passed",
+  "release_gates": "7 blocked; unchanged"
+}

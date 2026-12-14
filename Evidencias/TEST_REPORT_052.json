@@ -1,0 +1,70 @@
+{
+  "version": "0.52-dev",
+  "unit": {
+    "status": "passed",
+    "tests": 739
+  },
+  "gui": {
+    "smoke_052_external_blueprints_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.405
+    },
+    "smoke_031_target_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.719
+    },
+    "smoke_042_ready_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 5.41
+    },
+    "smoke_048_build_mix_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.488
+    },
+    "smoke_049_templates_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.304
+    },
+    "smoke_050_upgrade_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.72
+    },
+    "smoke_051_build_data_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.408
+    },
+    "smoke_025_roulette_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.848
+    }
+  },
+  "backend_fixture": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 2.107
+  },
+  "web": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 4.498
+  },
+  "benchmark": {
+    "status": "not_requested"
+  },
+  "scope": "Targeted Linux/Xvfb regression; synthetic inputs, no real game, market or external engines",
+  "updater": {
+    "0.7.3": "passed",
+    "0.51-dev": "passed",
+    "reapply": "passed"
+  },
+  "release_gates": "7 unchanged, open",
+  "quick_return": "passed"
+}

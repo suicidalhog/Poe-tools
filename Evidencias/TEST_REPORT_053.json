@@ -1,0 +1,72 @@
+{
+  "version": "0.53-dev",
+  "unit": {
+    "status": "passed",
+    "exit_code": 0,
+    "tests": 751,
+    "duration_seconds": 10.742
+  },
+  "gui": {
+    "smoke_053_generated_items_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.262
+    },
+    "smoke_052_external_blueprints_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 4.573
+    },
+    "smoke_031_target_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.971
+    },
+    "smoke_032_goal_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 4.451
+    },
+    "smoke_048_build_mix_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 4.02
+    },
+    "smoke_049_templates_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.859
+    },
+    "smoke_051_build_data_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.903
+    },
+    "smoke_050_upgrade_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 4.108
+    }
+  },
+  "backend_fixture": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 2.619
+  },
+  "web": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 4.767
+  },
+  "benchmark": {
+    "status": "not_requested"
+  },
+  "scope": "Targeted Linux/Xvfb; fixtures. No real engine, catalog, market, gameplay or Windows validation.",
+  "updater": {
+    "0.7.3": "passed",
+    "0.52-dev": "passed",
+    "reapply": "passed"
+  },
+  "quick_return": "passed",
+  "release_gates": "7 blocked; unchanged"
+}

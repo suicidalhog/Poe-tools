@@ -1,0 +1,85 @@
+{
+  "version": "0.59-dev",
+  "unit": {
+    "status": "passed",
+    "tests": 834,
+    "note": "Concurrent initial run: one existing subprocess test timed out; isolated full rerun, updater tests and quick return passed."
+  },
+  "gui": {
+    "smoke_crafting_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.827
+    },
+    "smoke_031_target_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.387
+    },
+    "smoke_041_candidates_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.888
+    },
+    "smoke_053_generated_items_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.393
+    },
+    "smoke_055_composition_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.033
+    },
+    "smoke_056_tree_source_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.314
+    },
+    "smoke_057_gem_source_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.452
+    },
+    "smoke_058_poe2_source_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.745
+    },
+    "smoke_059_equipment_source_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.094
+    }
+  },
+  "backend_fixture": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 1.95
+  },
+  "web": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 4.575
+  },
+  "benchmark": {
+    "status": "not_requested"
+  },
+  "scope": "Targeted Linux/Xvfb, synthetic RePoE fixtures, no real market, engines, or gameplay.",
+  "source_research": {
+    "sources": [
+      "https://github.com/repoe-fork/repoe-fork.github.io",
+      "https://github.com/repoe-fork/poe2",
+      "https://github.com/repoe-fork/repoe/blob/master/RePoE/schema/mods.json"
+    ],
+    "source_real_validated": false,
+    "network": "DNS lookup unavailable"
+  },
+  "updater": {
+    "0.7.3": "passed",
+    "0.58-dev": "passed",
+    "reapply": "passed"
+  },
+  "quick_return": "passed",
+  "release_gates": "7 blocked; unchanged"
+}

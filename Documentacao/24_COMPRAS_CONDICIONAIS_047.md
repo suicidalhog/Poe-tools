@@ -1,0 +1,16 @@
+# 24 | v0.47-dev — compras condicionais e craft versus compra pronta
+
+## Uso
+Build Intelligence → Craft por objetivo → Planejar craft → Conferir materiais no stash… . Revise metas, custos e estoque importado. O relatório da política adaptativa passa a apresentar a lista de aquisições faltantes, com quantidade média, máximo individual, probabilidade de precisar comprar pelo menos uma unidade e contribuição para o desembolso médio. Bases são separadas por índice da alternativa, pois estados de afixos e ilvl podem divergir. A bancada de composição desconhecida é cobrada integralmente e indicada por alternativa, não tratada como moeda identificada. Currencies, Essences e Omens são contabilizados separadamente. Uma compra de custo zero continua aparecendo, se necessária.
+
+## Modelo
+A lista percorre somente a política ótima já calculada, com a distribuição conjunta de sucesso e consumo; agrega compras efetivas após uso do estoque remanescente, com aritmética racional. O somatório dos desembolsos médios de cada linha é verificado contra o total do solver. Máximos individuais podem pertencer a ramos mutuamente exclusivos: **não são lista de compra antecipada garantida**. A contabilização extra tem limite de 50 mil operações ou 1,5 segundo. Se não concluir, o solver mantém o resultado original e sinaliza lista indisponível, sem lista parcial. Cancelamento impede publicação.
+
+## Compra pronta como alternativa terminal
+Se o campo Compra pronta contiver um preço, o painel calcula um segundo cenário, sem substituir a análise apenas de crafting. Nesse cenário o item pronto é considerado compatível e disponível por aquele preço constante, inclusive após uma falha e após o limite de tentativas de crafting. Pode comprar diretamente ou após uma falha, se houver saldo. A compra encerra a jornada com sucesso **sob a hipótese de disponibilidade**, e não conta como tentativa de craft. O ranking maximiza probabilidade de atingir a meta (incluindo compra), depois minimiza desembolso e custo econômico esperados. Não representa garantia real de compra, venda ou preço futuro. As coletas usadas continuam sujeitas à validação de contexto, moeda e validade existente. Se o preço não for informado, não há cenário adicional. Não se realizam compras, reservas de estoque ou comandos ao jogo.
+
+## Teste sintético
+Uma política com chance 1/2, base gratuita no cenário e um Exalted Orb já possuído, orçamento de 2 Chaos e preço hipotético de compra pronta de 2 Chaos: tentar uma vez e comprar pronto apenas após falha atinge chance condicional total de 100%, desembolso médio de 1 Chaos e máximo de 2 Chaos. Comprar diretamente custa 2 Chaos. Não são dados do jogo. Os testes também cobrem estoque finito, consumo conjunto, troca de políticas, bancada, Omens, Essence e limite de contabilização.
+
+## Continuidade
+`craft_stock_optimizer.py`, `craft_target_ui.py`, `test_craft_shopping_strategy.py`, `smoke_043_inventory_ui.py`. A matriz 01 e roadmap 22 continuam aplicáveis. Dados de mercado, catálogo, motores e gameplay reais ainda não foram certificados. Sete gates mantidos. Próximos blocos: integração de mercado real autorizado, geração de builds, validação de métodos especiais, progressão e plataformas.

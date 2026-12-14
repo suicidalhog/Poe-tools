@@ -1,0 +1,179 @@
+{
+  "version": "0.26-dev",
+  "environment": "Linux/Xvfb, Python 3.13.5; fixtures locais; Chromium; sem jogo",
+  "unit": {
+    "status": "passed",
+    "tests": 376
+  },
+  "gui": {
+    "smoke_crafting_ui.py": {
+      "status": "passed",
+      "seconds": 2.28,
+      "exit": 0,
+      "output": "UI: 18 abas; reconhecimento de 2 afixos, cálculo e seleção de alvo: OK (fixture simulada)\nUI: solver assíncrono, orçamento, chance acumulada e gasto médio: OK (fixture simulada)\nUI: scanner de lucro, comparação de horizontes e invalidação de resultado: OK (fixture simulada)\n"
+    },
+    "smoke_market_ui.py": {
+      "status": "passed",
+      "seconds": 1.75,
+      "exit": 0,
+      "output": "UI: 18 abas, histórico, conversão e favoritos OK (dados sintéticos)\n"
+    },
+    "smoke_loot_ui.py": {
+      "status": "passed",
+      "seconds": 1.69,
+      "exit": 0,
+      "output": "UI: 18 abas, referência histórica, confirmação de equivalência, fila e transferência OK (dados sintéticos)\n"
+    },
+    "smoke_suite_ui.py": {
+      "status": "passed",
+      "seconds": 1.44,
+      "exit": 0,
+      "output": "UI: seis painéis, modo leve, grafo com ligações da fixture, 18 abas OK (dados sintéticos)\n"
+    },
+    "smoke_011_ui.py": {
+      "status": "passed",
+      "seconds": 1.53,
+      "exit": 0,
+      "output": "UI: importação de ofertas, confirmação, mediana, progressão e 18 abas OK (fixtures)\n"
+    },
+    "smoke_012_ui.py": {
+      "status": "passed",
+      "seconds": 1.33,
+      "exit": 0,
+      "output": "UI: replay, lote de mapas, sete bloqueios e 18 abas OK (fixtures)\n"
+    },
+    "smoke_013_ui.py": {
+      "status": "passed",
+      "seconds": 1.51,
+      "exit": 0,
+      "output": "UI: preços independentes, cesta de materiais, auto e modo leve OK (fixtures)\n"
+    },
+    "smoke_014_ui.py": {
+      "status": "passed",
+      "seconds": 1.54,
+      "exit": 0,
+      "output": "UI: item correto, rolls próximos, orçamento, materiais e fila OK (fixtures)\n"
+    },
+    "smoke_015_ui.py": {
+      "status": "passed",
+      "seconds": 1.81,
+      "exit": 0,
+      "output": "UI: receitas mistas, orçamento, preços e invalidação OK (fixtures)\n"
+    },
+    "smoke_016_ui.py": {
+      "status": "passed",
+      "seconds": 1.31,
+      "exit": 0,
+      "output": "UI: auditoria de slot, confirmação, mediana e ranking OK (fixtures)\n"
+    },
+    "smoke_reward_016_ui.py": {
+      "status": "passed",
+      "seconds": 1.25,
+      "exit": 0,
+      "output": "UI: valor de recompensas, orçamento em pontos e ranking OK (fixtures)\n"
+    },
+    "smoke_offer_018_ui.py": {
+      "status": "passed",
+      "seconds": 1.6,
+      "exit": 0,
+      "output": "UI: modo offline, consulta loopback, preço, fila e invalidação OK (fixture)\n"
+    },
+    "smoke_session_019_ui.py": {
+      "status": "passed",
+      "seconds": 1.53,
+      "exit": 0,
+      "output": "UI: consultas em sessão, aquisição e ranking (fixtures) OK\n"
+    },
+    "smoke_advisor_020_ui.py": {
+      "status": "passed",
+      "seconds": 1.48,
+      "exit": 0,
+      "output": "UI: Advisor unificado, escopo, cotações e confirmação (fixtures) OK\n"
+    },
+    "smoke_build_021_ui.py": {
+      "status": "passed",
+      "seconds": 1.46,
+      "exit": 0,
+      "output": "UI: Build Planner, custo vinculado, fronteira e auditoria OK\n"
+    },
+    "smoke_022_ui.py": {
+      "status": "passed",
+      "seconds": 1.54,
+      "exit": 0,
+      "output": "UI: Build Lab, feed e Mechanics Lab OK\n"
+    },
+    "smoke_023_ui.py": {
+      "status": "passed",
+      "seconds": 1.59,
+      "exit": 0,
+      "output": "UI: seleção de Client.txt, HUD compacto e atalhos locais OK\n"
+    },
+    "smoke_024_ui.py": {
+      "status": "passed",
+      "seconds": 8.24,
+      "exit": 0,
+      "output": "UI: CLI fixture, preflight, JSON receipt, invalid contract blocked\n"
+    },
+    "smoke_025_roulette_ui.py": {
+      "status": "passed",
+      "seconds": 2.56,
+      "exit": 0,
+      "output": "UI: roleta integrada ao perfil, Build Intelligence e persistência OK\n"
+    }
+  },
+  "backend_fixture": {
+    "status": "passed",
+    "seconds": 1.01,
+    "exit": 0,
+    "output": "HTTP local: backend, provenance, history, shared 429 pause OK (fixtures)\n"
+  },
+  "web": {
+    "status": "passed",
+    "seconds": 2.99,
+    "exit": 0,
+    "output": "Web: 9 telas, 8 fluxos, viewport 390 e 1280, sem erro JS\n"
+  },
+  "benchmark": {
+    "scope": "isolated fresh profile; offline; no game or external engines; hotkeys disabled",
+    "platform": "linux",
+    "initialization_seconds": 0.4507,
+    "sample_seconds": 5.0088,
+    "cpu_percent_one_logical_core": 0.8292,
+    "initial_rss_bytes": 118845440,
+    "peak_sampled_rss_bytes": 118845440,
+    "final_rss_bytes": 118845440,
+    "tabs": 18
+  },
+  "update_025_to_026": "passed (367 before, 376 after)",
+  "update_073_to_026": "passed (85 before, 376 after, dry-run 0 changes)",
+  "readiness": {
+    "desktop_core": {
+      "python_3_11_plus": true,
+      "tkinter_importable": true,
+      "sqlite3_importable": true,
+      "status": "environment_check_only"
+    },
+    "poe1_cli": "missing_from_path",
+    "poe2_cli": "not_discovered_default_locations",
+    "economy_backend": "not_requested_in_this_report",
+    "offer_provider": "external_authorized_collector_required",
+    "build_feed": "authorized_source_required_for_live_meta",
+    "gameplay": "manual_real_platform_validation_required",
+    "release": "blocked"
+  },
+  "dns": {
+    "repoe-fork.github.io": "temporary failure",
+    "poe.ninja": "temporary failure",
+    "github.com": "temporary failure"
+  },
+  "release_gates_sha256": "adf3066b679a576e6bcca1c8e3e173e8e8d52631ee05c12930041bf5f8b74e69",
+  "release_blockers": [
+    "market_auto",
+    "item_auto",
+    "craft_prices",
+    "catalog_real",
+    "build_engines",
+    "windows_gameplay",
+    "feature_completion"
+  ]
+}

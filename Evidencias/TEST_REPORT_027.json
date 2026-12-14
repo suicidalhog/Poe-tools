@@ -1,0 +1,113 @@
+{
+  "version": "0.27-dev",
+  "environment": "Linux/Xvfb, Python 3.13.5, dados sintéticos",
+  "baseline_tests": 376,
+  "unit": {
+    "status": "passed",
+    "tests": 387
+  },
+  "gui": {
+    "smoke_crafting_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.142
+    },
+    "smoke_market_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.574
+    },
+    "smoke_loot_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.701
+    },
+    "smoke_suite_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.511
+    },
+    "smoke_011_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.47
+    },
+    "smoke_012_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.539
+    },
+    "smoke_013_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.007
+    },
+    "smoke_014_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.908
+    },
+    "smoke_015_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.811
+    },
+    "smoke_016_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.572
+    },
+    "smoke_reward_016_ui.py": {
+      "status": "passed",
+      "exit_code": 0
+    },
+    "smoke_offer_018_ui.py": {
+      "status": "passed",
+      "exit_code": 0
+    },
+    "smoke_session_019_ui.py": {
+      "status": "passed",
+      "exit_code": 0
+    },
+    "smoke_advisor_020_ui.py": {
+      "status": "passed",
+      "exit_code": 0
+    },
+    "smoke_build_021_ui.py": {
+      "status": "passed",
+      "exit_code": 0
+    },
+    "smoke_022_ui.py": {
+      "status": "passed",
+      "exit_code": 0
+    },
+    "smoke_023_ui.py": {
+      "status": "passed",
+      "exit_code": 0
+    },
+    "smoke_024_ui.py": {
+      "status": "passed",
+      "exit_code": 0
+    },
+    "smoke_025_roulette_ui.py": {
+      "status": "passed",
+      "exit_code": 0
+    },
+    "smoke_027_stash_ui.py": {
+      "status": "passed",
+      "exit_code": 0
+    }
+  },
+  "backend_fixture": "passed",
+  "update_073": "passed",
+  "update_026": "passed",
+  "dry_run_reinstall_026_updated": "0 changes",
+  "web": "not_repeated",
+  "benchmark": "not_repeated",
+  "release_gates_sha256": "adf3066b679a576e6bcca1c8e3e173e8e8d52631ee05c12930041bf5f8b74e69",
+  "notes": [
+    "Primeira tentativa GUI sem Xvfb falhou; repetição com Xvfb passou.",
+    "Segundo lote excedeu timeout; repetições menores passaram. smoke_024 precisou de timeout de 20 segundos; exit 0 confirmado.",
+    "Sem validação real de stash, mercado, PoB, Windows ou gameplay."
+  ]
+}

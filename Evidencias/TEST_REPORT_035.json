@@ -1,0 +1,70 @@
+{
+  "version": "0.35-dev",
+  "baseline": 485,
+  "unit": {
+    "status": "passed",
+    "exit_code": 0,
+    "tests": 502,
+    "duration_seconds": 3.827
+  },
+  "backend_fixture": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 1.298
+  },
+  "gui": {
+    "smoke_035_variants_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.171
+    },
+    "smoke_025_roulette_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.18
+    },
+    "smoke_029_roulette_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.285
+    },
+    "smoke_028_leveling_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.176
+    },
+    "smoke_032_goal_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.556
+    },
+    "smoke_024_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 7.131
+    },
+    "smoke_build_021_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.3
+    }
+  },
+  "web": {
+    "status": "not_requested"
+  },
+  "benchmark": {
+    "status": "not_requested"
+  },
+  "scope": "Linux/Xvfb, testes sintéticos direcionados. Sem motor real, mercado ou gameplay.",
+  "updater": {
+    "base073": {
+      "exit_code": 0
+    },
+    "base034": {
+      "exit_code": 0
+    },
+    "repeat": {
+      "exit_code": 0
+    }
+  }
+}

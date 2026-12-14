@@ -1,0 +1,255 @@
+{
+  "version": "0.50-dev",
+  "scope": "Linux/Xvfb offline; synthetic fixtures; not real engines, market or gameplay",
+  "gui": {
+    "smoke_loot_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.226
+    },
+    "smoke_suite_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.34
+    },
+    "smoke_market_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.383
+    },
+    "smoke_crafting_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.63
+    },
+    "smoke_012_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.202
+    },
+    "smoke_011_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.339
+    },
+    "smoke_013_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.459
+    },
+    "smoke_014_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.352
+    },
+    "smoke_016_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.452
+    },
+    "smoke_reward_016_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.272
+    },
+    "smoke_015_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.594
+    },
+    "smoke_offer_018_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.508
+    },
+    "smoke_session_019_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.032
+    },
+    "smoke_advisor_020_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.944
+    },
+    "smoke_build_021_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.115
+    },
+    "smoke_022_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.171
+    },
+    "smoke_023_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.127
+    },
+    "smoke_027_stash_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.876
+    },
+    "smoke_025_roulette_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.401
+    },
+    "smoke_028_leveling_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.236
+    },
+    "smoke_029_adaptive_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.842
+    },
+    "smoke_030_builder_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.354
+    },
+    "smoke_029_roulette_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.714
+    },
+    "smoke_031_target_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.932
+    },
+    "smoke_032_goal_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.962
+    },
+    "smoke_033_methods_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.97
+    },
+    "smoke_034_collection_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.913
+    },
+    "smoke_035_variants_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.111
+    },
+    "smoke_036_integrated_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.427
+    },
+    "smoke_024_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 13.581
+    },
+    "smoke_036_bench_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.532
+    },
+    "smoke_037_tree_budget_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.621
+    },
+    "smoke_040_mechanics_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.414
+    },
+    "smoke_041_shopping_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.4
+    },
+    "smoke_038_overlay_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 4.49
+    },
+    "smoke_041_candidates_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.554
+    },
+    "smoke_039_overlay_item_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 5.38
+    },
+    "smoke_042_ready_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.244
+    },
+    "smoke_043_inventory_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.262
+    },
+    "smoke_048_build_mix_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.063
+    },
+    "smoke_049_templates_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.018
+    },
+    "smoke_050_upgrade_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.024
+    }
+  },
+  "unit": {
+    "status": "passed",
+    "exit_code": 0,
+    "tests": 713,
+    "duration_seconds": 6.441
+  },
+  "backend_fixture": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 1.412
+  },
+  "web": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 3.589
+  },
+  "benchmark": {
+    "status": "passed",
+    "exit_code": 0,
+    "measurement": {
+      "scope": "isolated fresh profile; offline; no game or external engines; hotkeys disabled",
+      "platform": "linux",
+      "initialization_seconds": 0.5935,
+      "sample_seconds": 5.0311,
+      "cpu_percent_one_logical_core": 1.8977,
+      "initial_rss_bytes": 120356864,
+      "peak_sampled_rss_bytes": 120365056,
+      "final_rss_bytes": 120365056,
+      "tabs": 18
+    },
+    "duration_seconds": 6.671
+  },
+  "updater": {
+    "0.7.3": "passed",
+    "0.49-dev": "passed",
+    "reapply": "passed"
+  },
+  "quick_return": "passed",
+  "release_gates": "7 unchanged, open"
+}

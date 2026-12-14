@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.env
+.env.*
+*.log
+*.sqlite*
+*.db
+Wraeclast_Retornos/
+WraeclastOverlay/
+CONSOLE_PRIVADO_NAO_ENVIAR.txt
+RETORNO_AUTOMATICO_REVISAR.zip

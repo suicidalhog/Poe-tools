@@ -1,0 +1,18 @@
+{
+  "version": "0.31-dev",
+  "unit": {
+    "status": "passed",
+    "tests": 444
+  },
+  "gui": {
+    "smoke_031_target_ui.py": "passed",
+    "smoke_029_roulette_ui.py": "passed",
+    "smoke_029_adaptive_ui.py": "passed"
+  },
+  "updater": {
+    "0.7.3": "passed",
+    "0.30-dev": "passed"
+  },
+  "release_gates": "7 open (expected); unchanged from 0.30",
+  "scope": "Offline Linux/Xvfb, synthetic fixtures. Complete GUI suite, Windows, Web, real engines, market, catalogs, and gameplay not run. No external code copied."
+}

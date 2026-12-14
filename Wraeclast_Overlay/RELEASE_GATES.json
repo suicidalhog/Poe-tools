@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "target": "1.0",
+  "policy": "Requisitos obrigatorios do usuario. Nao remover nem marcar VALIDATED sem evidencias reais registradas. Validacao simulada nao libera a versao 1.0.",
+  "gates": {
+    "market_auto": {
+      "status": "BLOCKED_REAL_VALIDATION",
+      "requirement": "Automatizar precos de mercado, currencies e categorias suportadas por jogo/liga, com fonte autorizada, coleta sob demanda e atualizacao configuravel.",
+      "acceptance": [
+        "Validar contrato e permissao da fonte",
+        "Sincronizacao real e repetida em PoE 1 e PoE 2 nas ligas suportadas",
+        "Timestamp da origem, cache, rate limits, falhas e modo offline",
+        "Integrar cotacoes ao conversor, crafting, loot, trade e farm"
+      ],
+      "evidence": []
+    },
+    "item_auto": {
+      "status": "PENDING",
+      "requirement": "Automatizar avaliacao de preco do item copiado, incluindo bases, uniques, commodities e raros com comparaveis suficientes.",
+      "acceptance": [
+        "Identificar item, base, variante, mods, tiers, rolls, corrupcao e estados especiais quando disponiveis",
+        "Usar fontes autorizadas e comparaveis realmente equivalentes no mesmo jogo/liga",
+        "Separar oferta de venda observada, estimativa, faixa, confianca e dado desconhecido",
+        "Validar exemplos reais de item comum, unique e raro; quando nao houver dados suficientes, nao inventar preco",
+        "Propagar preco/custo ao Craft vs Trade, Upgrade Advisor e Loot Inspector"
+      ],
+      "evidence": []
+    },
+    "craft_prices": {
+      "status": "PENDING",
+      "requirement": "Preencher automaticamente custos de base e currencies e estimativas justificadas de revenda no Craft Profit Scanner.",
+      "acceptance": [
+        "Usar cotacoes recentes compativeis na mesma moeda",
+        "Validar pelo menos uma receita real e seu custo observado",
+        "Indicar valores sem fonte e nao usar zeros como substituto"
+      ],
+      "evidence": []
+    },
+    "catalog_real": {
+      "status": "BLOCKED_REAL_VALIDATION",
+      "requirement": "Validar catálogos reais de cada jogo e patch, parser EN/PT e solver contra casos reproduzíveis.",
+      "acceptance": [
+        "Exportar ou sincronizar catálogos autorizados, verificar schema, versão e pesos",
+        "Comparar pelo menos um cálculo de pool e uma sequência real por método/jogo suportado",
+        "Testar item real copiado EN/PT, afixos híbridos e casos ambíguos"
+      ],
+      "evidence": []
+    },
+    "build_engines": {
+      "status": "BLOCKED_REAL_VALIDATION",
+      "requirement": "Validar PoB e PoE2Brain reais, sem confundir métricas salvas com cálculo atual.",
+      "acceptance": [
+        "Verificar versões e contratos locais",
+        "Executar DPS/EHP, item compare, gemas e ranking no motor real; verificar árvore/patch",
+        "Testar timeout, cancelamento e isolamento de perfis"
+      ],
+      "evidence": []
+    },
+    "windows_gameplay": {
+      "status": "BLOCKED_REAL_VALIDATION",
+      "requirement": "Validar Windows, instalação, desempenho e uso em jogo.",
+      "acceptance": [
+        "Executar suíte e smoke no Windows",
+        "Medir RAM/CPU, inicialização e latência com o jogo",
+        "Validar filtro gerado, atalhos, UI e recuperação; revisar licenças"
+      ],
+      "evidence": []
+    },
+    "feature_completion": {
+      "status": "PENDING",
+      "requirement": "Completar funcionalidades essenciais do roadmap; marcar escopo parcial explicitamente.",
+      "acceptance": [
+        "Crafts especiais, avaliação de raros e trade real autorizado",
+        "Build Generator com validação, leveling/Atlas, assistentes de mecânicas por patch",
+        "Revisão de funcionalidades e limites, documentação e pacote estável"
+      ],
+      "evidence": []
+    }
+  }
+}

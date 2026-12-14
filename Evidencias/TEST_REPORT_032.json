@@ -1,0 +1,20 @@
+{
+  "version": "0.32-dev",
+  "baseline": 444,
+  "unit": {
+    "status": "passed",
+    "tests": 459
+  },
+  "gui": {
+    "smoke_032_goal_ui.py": "passed",
+    "smoke_031_target_ui.py": "passed",
+    "smoke_029_roulette_ui.py": "passed",
+    "smoke_029_adaptive_ui.py": "passed"
+  },
+  "updater": {
+    "0.7.3": "passed",
+    "0.31-dev": "passed"
+  },
+  "release_gates": "7 open; unchanged byte for byte",
+  "scope": "Linux/Xvfb offline synthetic fixtures. RePoE translation schema researched, actual catalog translation file not validated. Complete GUI suite, web, benchmarks, Windows real, engines, market and gameplay not repeated/validated. No external code copied. No special crafting."
+}

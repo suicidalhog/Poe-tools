@@ -1,0 +1,86 @@
+{
+  "gui": {
+    "smoke_040_mechanics_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.267
+    },
+    "smoke_039_overlay_item_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 4.655
+    },
+    "smoke_038_overlay_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.347
+    },
+    "smoke_036_integrated_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.424
+    },
+    "smoke_advisor_020_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.489
+    },
+    "smoke_025_roulette_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.373
+    },
+    "smoke_032_goal_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.678
+    },
+    "smoke_033_methods_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.474
+    },
+    "smoke_034_collection_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.912
+    },
+    "smoke_reward_016_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.321
+    }
+  },
+  "unit": {
+    "status": "passed",
+    "exit_code": 0,
+    "tests": 579,
+    "duration_seconds": 5.531
+  },
+  "backend_fixture": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 1.505
+  },
+  "web": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 3.261
+  },
+  "benchmark": {
+    "status": "passed",
+    "exit_code": 0,
+    "measurement": {
+      "scope": "isolated fresh profile; offline; no game or external engines; hotkeys disabled",
+      "platform": "linux",
+      "initialization_seconds": 0.4661,
+      "sample_seconds": 5.0144,
+      "cpu_percent_one_logical_core": 0.5987,
+      "initial_rss_bytes": 119910400,
+      "peak_sampled_rss_bytes": 119930880,
+      "final_rss_bytes": 119930880,
+      "tabs": 18
+    },
+    "duration_seconds": 6.454
+  }
+}

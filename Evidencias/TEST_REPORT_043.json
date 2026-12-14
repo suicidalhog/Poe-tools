@@ -1,0 +1,57 @@
+{
+  "version": "0.43-dev",
+  "unit": {
+    "status": "passed",
+    "tests": 621
+  },
+  "gui": {
+    "smoke_033_methods_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.718
+    },
+    "smoke_041_candidates_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 3.83
+    },
+    "smoke_042_ready_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 6.041
+    },
+    "smoke_043_inventory_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.641
+    },
+    "smoke_027_stash_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 1.341
+    },
+    "smoke_025_roulette_ui.py": {
+      "status": "passed",
+      "exit_code": 0,
+      "duration_seconds": 2.502
+    }
+  },
+  "backend_fixture": {
+    "status": "passed",
+    "exit_code": 0,
+    "duration_seconds": 1.496
+  },
+  "web": {
+    "status": "not_requested"
+  },
+  "benchmark": {
+    "status": "not_requested"
+  },
+  "scope": "Targeted regression; Linux/Xvfb, synthetic fixtures, no real engine/market/gameplay",
+  "updater": {
+    "0.7.3": "passed",
+    "0.42-dev": "passed",
+    "reapply": "passed"
+  },
+  "quick_return": "passed"
+}
