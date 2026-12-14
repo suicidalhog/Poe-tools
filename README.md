@@ -1,8 +1,8 @@
-# Wraeclast Overlay v0.65-dev
+# Wraeclast Overlay v0.66-dev
 Assistente externo para Path of Exile 1/2. Versão de desenvolvimento, não v1.0. Não controla o jogo.
 
-## Novo na v0.65-dev
-Memo limitado de consultas ao catálogo local, invalidação por assinatura de arquivo e zero gravações adicionais. [Guia e benchmark](Documentacao/42_CATALOG_SEARCH_065.md). Código desktop Windows/Linux; laboratório Android preservado no repositório, fora desta rodada.
+## Novo na v0.66-dev
+Análise offline de frametime CSV, por processo/swapchain, via interface nativa e CLI; percentis, 1% low e orçamento por FPS. [Guia](Documentacao/43_FRAMETIME_066.md). Cache de buscas anterior preservado. Código desktop Windows/Linux; laboratório Android preservado no repositório, fora desta rodada.
 
 ## Linux — começo rápido
 Python 3.11+, Tkinter e SQLite. Sem dependências pip obrigatórias. Use uma sessão X11/XWayland, como usuário normal.

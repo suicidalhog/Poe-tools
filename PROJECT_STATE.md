@@ -1,3 +1,7 @@
+# Wraeclast 0.66-dev — Desktop
+
+Importação offline de CSV PresentMon ou contrato genérico por frame, limites 32 MiB / 500 mil linhas / 16 fluxos, métricas separadas por processo e swapchain, orçamento de FPS, percentis exatos e 1% low definido. Worker compartilhado, cancelamento e polling somente ativo. 13 testes novos; smoke nativo 066. CI 0.65: seis jobs aprovados. Captura física, GPU/VRAM e sete gates permanecem pendentes; Android preservado.
+
 # Wraeclast 0.65-dev — Desktop
 
 Busca local ordinária com memo LRU de até 16 resultados, orçamento estimado de 256 KiB, sem retenção do catálogo ou persistência adicional. Revalidação por assinatura stat; consultas novas e pacotes versionados continuam validação completa. 10 testes novos; smoke 065 e benchmark no guia 42. CI da v0.64: seis jobs aprovados. Android preservado. Sete gates abertos.

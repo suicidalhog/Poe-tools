@@ -31,7 +31,7 @@ LINKS={'PoE2 MultiTool':'https://poe2mt.com/','PoE2Brain':'https://github.com/li
 DEFAULT_TASKS=['Conferir rota e recompensas permanentes no guia da versão','Conferir pontos passivos e ascendência','Atualizar arma ou fonte principal de dano','Revisar resistências e vida/ES','Conferir gemas e suportes','Revisar equipamentos antes do endgame']
 class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
     def __init__(self,root):
-        self.r=root; root.title('Wraeclast Overlay 0.65-dev | Desktop Windows / Linux'); root.geometry('1050x720'); root.minsize(660,440); root.configure(bg=BG); root.attributes('-topmost',True)
+        self.r=root; root.title('Wraeclast Overlay 0.66-dev | Desktop Windows / Linux'); root.geometry('1050x720'); root.minsize(660,440); root.configure(bg=BG); root.attributes('-topmost',True)
         signature=storage.file_signature(CONFIG);self.db,self.storage_warning=storage.load(CONFIG);
         if signature!=storage.file_signature(CONFIG):self.storage_warning="Arquivo de perfis mudou durante a leitura; reinicie após revisão."
         self.writer=None
@@ -369,7 +369,7 @@ class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
         if not self.market_scope:return
         q=self.market_filter.get().casefold();rows=[(n,p,v) for n,p,v in self.market_rows if q in str(n).casefold()];self.put(self.marketout,'Nome | Preço (moeda de referência) | Volume\n'+'\n'.join(f'{n} | {p:.5g} | {v if v is not None else "—"}' for n,p,v in rows[:500]))
     def make_diag(self):
-        f=self.tabs['diag'];self.label(f,'Ferramentas de recuperação. Não apaga arquivos do jogo nem altera o Windows.');self.buttons(f,[('Diagnóstico',self.show_diag),('Medir recursos',lambda:action('resource_monitor_ui','open_monitor')(self,DATA)),('Backup manual',self.export_backup),('Abrir pasta de dados',self.open_data),('Recuperar perfis',self.recover_db)]);self.diagout=self.text(f,12)
+        f=self.tabs['diag'];self.label(f,'Ferramentas de recuperação. Não apaga arquivos do jogo nem altera o Windows.');self.buttons(f,[('Diagnóstico',self.show_diag),('Medir recursos',lambda:action('resource_monitor_ui','open_monitor')(self,DATA)),('Backup manual',self.export_backup),('Abrir pasta de dados',self.open_data),('Recuperar perfis',self.recover_db)]);self.buttons(f,[('Frametime CSV',lambda:action('frametime_ui','open_analyzer')(self))]);self.diagout=self.text(f,12)
     def show_diag(self):self.put(self.diagout,f'Python: {sys.version}\nTk: {tk.TkVersion}\nSistema: {sys.platform} / {platform_support.desktop_info()["session"]}\nDados: {DATA}\nPerfis: {len(self.db["profiles"])}\nuv: {shutil.which("uv") or "não instalado"}\nAtalho de mostrar: {getattr(self,"hotok",False)}\nArmazenamento: {self.storage_warning or "normal"}\nLog: {DATA / "overlay.log"}\nModo: {self.preferences["mode"]} | Gaming: {self.gaming.get()}\nWorkers: {self.workers.snapshot()}\nConsultas da fila: {self._poll_count}\nGravações nesta sessão: {self.writer.writes if self.writer else 0}\nGravações evitadas: {self.writer.skips if self.writer else 0}\nSubstituições de texto: {self._text_updates}')
     def open_data(self):
         try:

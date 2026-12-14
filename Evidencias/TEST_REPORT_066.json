@@ -1,0 +1,58 @@
+{
+  "version": "0.66-dev",
+  "prior_ci": {
+    "version": "0.65-dev",
+    "jobs_passed": 6,
+    "runs": [
+      49381585467,
+      49381585476
+    ]
+  },
+  "local": {
+    "unit_passed": 906,
+    "new_tests": 13,
+    "native_smokes": [
+      "smoke_065_catalog_search_ui.py",
+      "smoke_062_resources_ui.py",
+      "smoke_066_frametime_ui.py"
+    ],
+    "backend_fixture": "passed",
+    "updater_065": "dry-run, pre 893, post 906, recheck 0",
+    "updater_073": "dry-run only",
+    "gates_preserved": true
+  },
+  "benchmark": {
+    "synthetic": true,
+    "rows": 100000,
+    "input_bytes": 1898057,
+    "elapsed_seconds": 0.29127291300000024,
+    "peak_python_allocations_bytes": 4025906,
+    "result": {
+      "metric": "present",
+      "target_fps": 60,
+      "rows": 100000,
+      "filtered_out": 0,
+      "streams": [
+        {
+          "application": "poe.exe",
+          "pid": "1",
+          "swapchain": "0x1",
+          "valid": 100000,
+          "invalid": 0,
+          "mean_ms": 16.34,
+          "interval_fps": 61.19951040391677,
+          "p50_ms": 16.0,
+          "p95_ms": 16.0,
+          "p99_ms": 16.0,
+          "worst_ms": 50.0,
+          "slowest_1pct_fps": 20.0,
+          "over_budget": 1000,
+          "over_double_budget": 1000
+        }
+      ]
+    }
+  },
+  "limitations": [
+    "No physical gameplay, GPU/VRAM or real capture validation. Windows/Linux CI pending for this revision. Android unchanged."
+  ]
+}

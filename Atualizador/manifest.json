@@ -101,6 +101,12 @@
       null
     ]
   },
+  "benchmark_frametime.py": {
+    "after": "c7f6430ca3901e5f9b2c03850da2c10c1ba93f92e8201f06b30b062aa44053ed",
+    "before": [
+      null
+    ]
+  },
   "benchmark_overlay.py": {
     "after": "fdf18f1a43ae46b23f1f66e796030e120a8143c11b57dfffd94a2d2e8522277b",
     "before": [
@@ -298,7 +304,7 @@
     ]
   },
   "coletar_validacao.py": {
-    "after": "59867809bd42dd6ca3b1024925fb18f681602ad64d3353e40311aedb55567037",
+    "after": "449143fae001d5c25388b1d4988806d3410b608f5daad9701a0c886dd7ab2607",
     "before": [
       null,
       "07215bdbf26e7b2872cf9da40f2d76a8d4318c220cbb19444b4cd4a307921982",
@@ -343,7 +349,8 @@
       "dbe0998428887df16c4e72ed935c6cdb335b93af86f0edb626e55087f625fcee",
       "ca1dff4c4175be7e096d143451fcd15a2b69dcd192011ef27084cd9802f9bbfb",
       "3bece244e5226eaafe810316387d121def4ef96a6fcd1f51ebf36dc625e106e8",
-      "d5df1263bab617740cc5e4c9450d0dd60e527c08814cc59d061225dc69848117"
+      "d5df1263bab617740cc5e4c9450d0dd60e527c08814cc59d061225dc69848117",
+      "59867809bd42dd6ca3b1024925fb18f681602ad64d3353e40311aedb55567037"
     ]
   },
   "compact_overlay_ui.py": {
@@ -661,6 +668,18 @@
       "e7300215789de73d5eb49a7907184c5865ccca40e875ac9a49a5c8ec181c4e97"
     ]
   },
+  "frametime.py": {
+    "after": "787984ce81252e59400d955b49419b42be97e498ddd3d7f0b8f2e54466ed58c4",
+    "before": [
+      null
+    ]
+  },
+  "frametime_ui.py": {
+    "after": "8c8b617922f4c1637383c76abf68233cb2da8622621279dba02e4e71bf5d499e",
+    "before": [
+      null
+    ]
+  },
   "gem_planner.py": {
     "after": "c5036aae9542934c8d090c0203173c6c23549d7288ca5f163e57315d40641b84",
     "before": [
@@ -831,7 +850,7 @@
     ]
   },
   "overlay.py": {
-    "after": "01d15238d1c6a59bebc5bf1925ef357ca52d67ec60e9a60cd9b57129598627ff",
+    "after": "bae6ec2907d374dc53e866591517abf1534695c2053a7d562488844abe60d09f",
     "before": [
       "02a92d8ed4f66f9692c456bc82bbbea6f86d387f761349f7c96949efa1109c2b",
       "11486bea07490aeb423a5cf38f5ab04f359ff3dce67eaded556f5f4a798de732",
@@ -890,7 +909,8 @@
       "ea2e89995bf719b0d1f644ee835743d3b1c68096e0c3df0c67213c6f14d1e0cc",
       "f953cce7a0c8355d5b403e642c165c55e2d8e21ec4e726eb04249b747d804dab",
       "8bd9b92e4f0905684da845e814cd6c5acdaa4c80877f38d835ca8d6f2964e180",
-      "60290b1a6393cebf92081231971a07d9b948c846005db5815302d8f757bf5ff6"
+      "60290b1a6393cebf92081231971a07d9b948c846005db5815302d8f757bf5ff6",
+      "01d15238d1c6a59bebc5bf1925ef357ca52d67ec60e9a60cd9b57129598627ff"
     ]
   },
   "overlay_item.py": {
@@ -1334,6 +1354,12 @@
       null
     ]
   },
+  "smoke_066_frametime_ui.py": {
+    "after": "0e21ee20cc5e219cb48a95cd552c5e1949d86716b190ce01d4683f4668e91092",
+    "before": [
+      null
+    ]
+  },
   "smoke_advisor_020_ui.py": {
     "after": "58a9f08aac1ba31f9515582ec77fd9ef55819b01d1d125bb270ce0e4439cc43d",
     "before": [
@@ -1760,6 +1786,12 @@
     "before": [
       null,
       "f70e18e2758900c9c3b3948c476f6591879d077c92f7ed5d2f01e0ee5a64c29f"
+    ]
+  },
+  "test_frametime.py": {
+    "after": "772a536bfb64325c2e41b5b5c16a918275993ea613cee86b62846ee41afb83b6",
+    "before": [
+      null
     ]
   },
   "test_gem_planner.py": {

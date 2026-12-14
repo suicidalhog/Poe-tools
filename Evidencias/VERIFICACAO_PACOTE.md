@@ -1,2 +1,2 @@
-# Verificação 0.65-dev
-893 testes unitários e quatro smokes gráficos direcionados aprovados no Linux; backend fixture aprovado. Atualizador: dry-run 0.7.3 e 0.64 aprovados; aplicação 0.64 passou nos testes pré-instalação e copiou os arquivos, ferramenta interrompeu antes de concluir testes posteriores; dry-run final zero alterações. Sete gates intactos. Benchmark sintético no relatório JSON. CI da v0.64 aprovado; nova revisão não certificada.
+# Verificação 0.66-dev
+906 testes unitários, 3 smokes nativos direcionados e backend fixture aprovados. Atualizador: dry-run 0.7.3; aplicação de 0.65 completa, 893 testes antes e 906 depois, recheck zero alterações. Sete gates preservados. Benchmark sintético no relatório; CI da v0.65 aprovado, v0.66 ainda não certificada.
