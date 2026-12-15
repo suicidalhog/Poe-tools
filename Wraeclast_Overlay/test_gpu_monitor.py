@@ -29,7 +29,7 @@ class GPU(unittest.TestCase):
         for s in ['0,a,1','0,a,1,1,2\n'*33,'x'*65537,'x,a,1,1,2']:
             with self.assertRaises(ValueError):gm.parse_nvidia(s)
     def test_no_automatic_nvidia(self):
-        with patch.object(gm.sys,'platform','win32'),patch.object(gm,'nvidia',side_effect=AssertionError):
+        with patch.object(gm.sys,'platform','win32'),patch.object(gm,'nvidia',side_effect=AssertionError),patch.object(gm,'windows_memory',return_value=([],'')):
             r=gm.snapshot(); self.assertEqual(r['devices'],[]); self.assertIn('AMD/Intel',gm.report(r)); self.assertIn('Não significa GPU ociosa',gm.report(r))
     def test_nvidia_timeout(self):
         with patch.object(gm.os,'get_exec_path',return_value=[str(Path.cwd())]),patch.object(gm.shutil,'which',return_value=str(Path.cwd()/'nvidia-smi.exe')),patch.object(gm.subprocess,'run',side_effect=subprocess.TimeoutExpired('nvidia-smi',5)):

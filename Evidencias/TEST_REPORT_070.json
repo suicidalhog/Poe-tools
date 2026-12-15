@@ -1,0 +1,32 @@
+{
+  "version": "0.70-dev",
+  "local": {
+    "unit_passed": 936,
+    "new_tests": 7,
+    "gpu_directed_tests": 17,
+    "native_smokes": [
+      "smoke_069_gpu_ui.py"
+    ],
+    "backend_fixture": "passed",
+    "updater_069": "applied; 929 before and 936 after; reinstall dry-run zero pending",
+    "release_gates_preserved": true
+  },
+  "ci_previous_069": {
+    "regression": 49525081281,
+    "native": 49525081324,
+    "jobs_passed": 6
+  },
+  "ci_node24_migration": {
+    "commit": "7a9cd263913140053d5f40b29b0946b816306b68",
+    "regression": 49538046893,
+    "native": 49538046690,
+    "jobs_passed": 6,
+    "node20_warnings_in_job_logs": 0
+  },
+  "limitations": [
+    "WDDM tested with mocked responses, not Windows GPU hardware",
+    "No WDDM utilization or capacity; no model mapping",
+    "No physical gameplay validation",
+    "Android unchanged; seven release gates remain open"
+  ]
+}

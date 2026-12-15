@@ -1,6 +1,7 @@
 """Explicit, device-wide GPU snapshot. Missing driver counters are never zero-filled."""
 import csv
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -99,16 +100,79 @@ def nvidia():
         return [], 'Consulta NVIDIA indisponível (driver, formato ou timeout).'
 
 
+# The adapter-wide WDDM memory class avoids summing per-process allocations,
+# which can double-count shared resources. No claim of utilization or capacity.
+WINDOWS_MEMORY_SCRIPT = r"""
+$ErrorActionPreference = 'Stop'
+$rows = @(Get-CimInstance -Namespace root/cimv2 -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory -Property Name,DedicatedUsage,SharedUsage | Select-Object -First 33 | ForEach-Object {
+    @{name=[string]$_.Name; dedicated=[string]$_.DedicatedUsage; shared=[string]$_.SharedUsage}
+})
+ConvertTo-Json -InputObject $rows -Compress
+"""
+
+
+def parse_windows_memory(text):
+    if len(text) > MAX_OUTPUT:
+        raise ValueError('Resposta WDDM acima do limite.')
+    rows = json.loads(text)
+    if not isinstance(rows, list) or len(rows) > MAX_DEVICES:
+        raise ValueError('Quantidade de adaptadores WDDM inválida.')
+    devices, seen = [], set()
+    for data in rows:
+        if not isinstance(data, dict):
+            raise ValueError('Formato WDDM inválido.')
+        name = data.get('name')
+        if name == '_Total':
+            continue
+        if not isinstance(name, str) or not re.fullmatch(r'luid_0x[0-9a-fA-F]{1,8}_0x[0-9a-fA-F]{1,8}_phys_[0-9]{1,5}', name):
+            raise ValueError('Identificador WDDM inválido.')
+        key = name.lower()
+        if key in seen:
+            raise ValueError('Adaptador WDDM duplicado.')
+        seen.add(key)
+        def counter(field):
+            v = data.get(field)
+            return number(v, 2**63-1) if isinstance(v, str) else None
+        device = row(name, 'Windows WDDM / CIM', None, counter('dedicated'), None)
+        device['shared_used_bytes'] = counter('shared')
+        devices.append(device)
+    return devices
+
+
+def windows_memory():
+    root = os.environ.get('SystemRoot', '')
+    if not os.path.isabs(root):
+        return [], 'Diretório do Windows indisponível.'
+    binary = Path(root) / 'System32' / 'WindowsPowerShell' / 'v1.0' / 'powershell.exe'
+    if not binary.is_file():
+        return [], 'Windows PowerShell do sistema indisponível.'
+    try:
+        p = subprocess.run([str(binary), '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', WINDOWS_MEMORY_SCRIPT],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                           timeout=8, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        if p.returncode != 0 or len(p.stdout) > MAX_OUTPUT:
+            return [], 'Contadores WDDM indisponíveis ou resposta acima do limite.'
+        devices = parse_windows_memory(p.stdout.decode('utf-8-sig', errors='strict'))
+        return devices, '' if devices else 'Nenhum adaptador WDDM retornado.'
+    except (OSError, subprocess.TimeoutExpired, ValueError, RecursionError):
+        return [], 'Consulta WDDM indisponível (driver, formato ou timeout).'
+
+
 def snapshot(include_nvidia=False):
     devices = linux_amd() if sys.platform.startswith('linux') else []
     notes = []
+    if sys.platform == 'win32':
+        extra, note = windows_memory()
+        devices.extend(extra)
+        if note:
+            notes.append(note)
     if include_nvidia:
         extra, note = nvidia()
         devices.extend(extra)
         if note:
             notes.append(note)
     if sys.platform == 'win32':
-        notes.append('Windows: somente NVIDIA opcional nesta versão; AMD/Intel ainda sem provedor.')
+        notes.append('Windows: memória dedicada e compartilhada WDDM (AMD/Intel/NVIDIA conforme driver); sem percentual ou capacidade WDDM. NVIDIA opcional pode representar o mesmo adaptador: não some os provedores.')
     else:
         notes.append('Linux: amdgpu sysfs e NVIDIA opcional; Intel/outros sem provedor.')
     return {'devices': devices, 'notes': notes}
@@ -122,7 +186,12 @@ def report(result):
         lines.append('Nenhum contador de GPU suportado encontrado. Não significa GPU ociosa.')
     for d in result['devices']:
         usage = 'indisponível' if d['utilization'] is None else f"{d['utilization']}%"
-        lines.extend(['', f"{d['name']} | {d['source']}", f'Utilização: {usage}',
-                      f"VRAM informada: {mib(d['used_bytes'])} / {mib(d['total_bytes'])}"])
+        lines.extend(['', f"{d['name']} | {d['source']}", f'Utilização: {usage}'])
+        if 'shared_used_bytes' in d:
+            lines.extend([f"Memória dedicada em uso: {mib(d['used_bytes'])}",
+                          f"Memória compartilhada em uso: {mib(d['shared_used_bytes'])}",
+                          'Capacidade total: indisponível neste provedor.'])
+        else:
+            lines.append(f"VRAM informada: {mib(d['used_bytes'])} / {mib(d['total_bytes'])}")
     lines.extend(['', *result['notes'], 'VRAM não equivale à RAM compartilhada total; não mede FPS, jogo isolado ou impacto do overlay. Sem monitoramento contínuo.'])
     return '\n'.join(lines)

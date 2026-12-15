@@ -33,9 +33,9 @@ DEFAULT_TASKS=['Conferir rota e recompensas permanentes no guia da versão','Con
 class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
     def __init__(self,root,safe_window=False):
         self.safe_window=bool(safe_window)
-        self.r=root; root.title('Wraeclast Overlay 0.69-dev | Desktop Windows / Linux'); root.geometry('1050x720'); root.minsize(660,440); root.configure(bg=BG)
+        self.r=root; root.title('Wraeclast Overlay 0.70-dev | Desktop Windows / Linux'); root.geometry('1050x720'); root.minsize(660,440); root.configure(bg=BG)
         self.window_trace=window_safety.attach(root,'main')
-        logging.info('Inicialização desktop 0.69-dev: sistema=%s sessão=%s Tk=%s janela_segura=%s',sys.platform,platform_support.desktop_info()['session'],tk.TkVersion,self.safe_window)
+        logging.info('Inicialização desktop 0.70-dev: sistema=%s sessão=%s Tk=%s janela_segura=%s',sys.platform,platform_support.desktop_info()['session'],tk.TkVersion,self.safe_window)
         signature=storage.file_signature(CONFIG);self.db,self.storage_warning=storage.load(CONFIG);
         if signature!=storage.file_signature(CONFIG):self.storage_warning="Arquivo de perfis mudou durante a leitura; reinicie após revisão."
         self.writer=None

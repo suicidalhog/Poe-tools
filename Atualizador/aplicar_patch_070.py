@@ -1,4 +1,4 @@
-"""Consolidated 0.7.3 through 0.69-dev updater. No profile or cache changes."""
+"""Consolidated 0.7.3 through 0.70-dev updater. No profile or cache changes."""
 import argparse, datetime, hashlib, json, os, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -53,6 +53,6 @@ def main():
             if v is None:(dest/n).unlink(missing_ok=True)
             else:atomic(dest/n,v)
         print('Rollback realizado.',flush=True);raise
-    print('Patch consolidado 0.69-dev instalado e testes aprovados.',flush=True)
+    print('Patch consolidado 0.70-dev instalado e testes aprovados.',flush=True)
 
 if __name__=='__main__':main()

@@ -1,4 +1,4 @@
-# 01 | Matriz funcional — v0.69-dev
+# 01 | Matriz funcional — v0.70-dev
 Esta é a referência de escopo atual; não é uma lista de promessas. Estados: **LOCAL** = função existente no escopo local, com testes de desenvolvimento; **PARCIAL** = existe implementação, mas faltam regras, dados, integração ou prova real; **NÃO** = recurso final não implementado. A indicação LOCAL não certifica gameplay. Nenhum gate de 1.0 foi aprovado. Linhas agrupam subfunções para evitar duplicação.
 
 | Área / função | Estado | Implementação atual e limites / motivo | Entrada no código |
@@ -97,3 +97,6 @@ Preflight de dependências e sessão gráfica, perfil temporário offline, metad
 
 ## 0.69 — GPU / VRAM (PARCIAL)
 Amostra sob demanda AMDGPU Linux, NVIDIA opcional Windows/Linux; não mede FPS, jogo isolado, RAM compartilhada total ou AMD/Intel Windows. Hardware físico não validado. Código: `gpu_monitor.py`, `gpu_monitor_ui.py`.
+
+## 0.70 — Windows WDDM (PARCIAL)
+Memória dedicada/compartilhada por instância de adaptador via CIM sob demanda. Utilização e capacidade WDDM indisponíveis. Hardware físico pendente.

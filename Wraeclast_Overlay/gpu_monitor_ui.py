@@ -13,7 +13,7 @@ def open_gpu(app):
     w = tk.Toplevel(app.r); app.gpu_window = w
     w.title('GPU • amostra local'); w.geometry('650x430'); w.minsize(450, 300)
     f = ttk.Frame(w, padding=12); f.pack(fill='both', expand=True)
-    ttk.Label(f, text='Consulta de leitura do driver. NVIDIA é opcional e executa nvidia-smi instalado, uma única vez (timeout de 5 s).', wraplength=570).pack(anchor='w')
+    ttk.Label(f, text='Consulta sob demanda. Windows: memória WDDM via PowerShell do sistema (até 8 s). NVIDIA opcional: nvidia-smi instalado (até 5 s). Não some os provedores.', wraplength=570).pack(anchor='w')
     include = tk.BooleanVar(value=False)
     check = ttk.Checkbutton(f, text='Consultar NVIDIA (opcional)', variable=include); check.pack(anchor='w')
     out = tk.Text(f, wrap='word', state='disabled'); out.pack(fill='both', expand=True, pady=8)

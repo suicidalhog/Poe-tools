@@ -1,3 +1,7 @@
+# Wraeclast 0.70-dev — Desktop
+
+Memória gráfica dedicada/compartilhada WDDM no Windows via CIM/PowerShell do sistema, sob demanda, timeout 8 s, sem dependência pip ou monitoramento residente. Sem utilização/capacidade WDDM; nome LUID, não inferir modelo. NVIDIA opcional não deve ser somada a WDDM. CI desktop migra checkout v5 e setup-python v6 para Node.js 24; Android intacto. Hardware físico e sete gates ainda pendentes.
+
 # Wraeclast 0.69-dev — Desktop
 
 GPU/VRAM sob demanda em Diagnóstico: Linux AMDGPU sysfs e NVIDIA opcional via nvidia-smi instalado, em ambos os sistemas. Sem captura residente, nenhuma dependência obrigatória, um worker compartilhado, timeout NVIDIA de 5 s. Valores ausentes explícitos; dispositivo inteiro, não jogo/overlay isolado. Windows AMD/Intel e hardware real pendentes. CI 0.68: seis jobs aprovados. 929 testes locais, smoke gráfico 069 e backend simulado aprovados. Android preservado; sete gates abertos.

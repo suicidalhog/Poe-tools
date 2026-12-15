@@ -1,2 +1,2 @@
-# Verificação 0.68-dev
-919 testes locais aprovados; comparação e janela segura nos smokes nativos; backend fixture e preflight Linux aprovados. Atualizador 0.67 dry-run aprovado (5 arquivos; instalação não executada). Sete gates preservados. CI Windows 3.13 da v0.66 requer nova execução com a correção 0.67 incluída. Nenhuma medição física de gameplay.
+# Verificação 0.70-dev
+936 testes locais aprovados, smoke gráfico 069 e backend simulado aprovados. Atualizador 0.69: 929 testes antes, 936 depois, reinstalação zero pendências. Sete gates preservados. CI da migração Node24 (v0.69) seis jobs aprovados, sem avisos Node20. Nova revisão requer CI separado. WDDM sem validação em GPU física.
