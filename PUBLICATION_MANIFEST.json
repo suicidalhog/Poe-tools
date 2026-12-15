@@ -1,6 +1,6 @@
 {
-  ".github/workflows/native-compatibility.yml": "882c96fb65aae688a8aa958a2ebea55d23ffc7eb3f9110e57d52590541b9329a",
-  ".github/workflows/offline.yml": "1562df96e5a818aca00920917a71e8f038b9cfff2dcb35e8c2f24c55bb9fd04a",
+  ".github/workflows/native-compatibility.yml": "30ec40169bfd0c5c0c6a321f5cf8fc4cf93e94f7ccb3f5f0af52c7e7dcd9404b",
+  ".github/workflows/offline.yml": "6a1d4312652109deaa63b0cc704db690bdcafef949fa62d696f1076607bd5c76",
   ".gitignore": "e13b0e1204cd58175a11d546821afcfeb0d9680eb6c31e111b42ea68991d5022",
   "Atualizador/LEIA-ME.md": "9c561f46202be8db4822e2dbc13b3b968c05d0fc722ec5baaae4d8740c43148b",
   "Atualizador/aplicar_patch_069.py": "3c985fabbda24330223a11f8343807f6de1d5860526145d5282a10d2a37eaada",
