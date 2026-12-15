@@ -95,7 +95,8 @@ def pool(bases,mods,base_name,ilvl,existing,side='both',min_level=0):
         if m.get('domain')!='item' or m.get('generation_type') not in allowed: continue
         level=_level(m)
         if not min_level<=level<=ilvl or m.get('is_essence_only') is True: continue
-        if m.get('is_essence_only') is not False: raise ValueError('Flag essence ausente')
+        # A zero-weight entry cannot affect this state's denominator.
+        # Never treat a missing essence flag as false for eligible outcomes.
         w=_weight(m.get('spawn_weights'),tags,0)
         if not w: continue
         g=_groups(m)
@@ -104,6 +105,7 @@ def pool(bases,mods,base_name,ilvl,existing,side='both',min_level=0):
         factor=_weight(m.get('generation_weights'),tags,100)
         weight=Fraction(w*factor,100)
         if not weight: continue
+        if m.get('is_essence_only') is not False: raise ValueError('Flag essence ausente ou inválida em afixo elegível: '+k)
         stats=m.get('stats')
         if not isinstance(stats,list) or any(not isinstance(x,dict) or not isinstance(x.get('id'),str) or type(x.get('min')) is not int or type(x.get('max')) is not int or x['min']>x['max'] for x in stats):
             raise ValueError('Stats de afixo inválidos: '+k)

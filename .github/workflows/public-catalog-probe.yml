@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/public-catalog-probe.yml'
       - 'Wraeclast_Overlay/datahub.py'
+      - 'Wraeclast_Overlay/craft_pool.py'
       - 'Wraeclast_Overlay/validar_ambiente.py'
   workflow_dispatch:
 permissions:

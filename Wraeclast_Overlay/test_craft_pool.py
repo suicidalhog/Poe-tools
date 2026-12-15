@@ -38,6 +38,18 @@ class TestPool(unittest.TestCase):
     def test_implicit_tags(self):
         self.b['B']['implicits']=['imp'];self.m['imp']=mod('implicit','imp',adds=['flag']);self.m['res']['generation_weights']=[{'tag':'flag','weight':0}]
         self.assertNotIn('res',{x.id for x in self.rows()})
+    def test_unknown_essence_zero_spawn_ignored(self):
+        del self.m['no']['is_essence_only']
+        self.assertNotIn('no',{x.id for x in self.rows()})
+    def test_unknown_essence_zero_generation_ignored(self):
+        del self.m['res']['is_essence_only'];self.m['res']['generation_weights']=[{'tag':'ring','weight':0}]
+        self.assertNotIn('res',{x.id for x in self.rows()})
+    def test_unknown_essence_positive_weight_rejected(self):
+        del self.m['res']['is_essence_only']
+        with self.assertRaisesRegex(ValueError,'afixo elegível: res'):self.rows()
+    def test_unknown_essence_blocked_group_ignored(self):
+        del self.m['life2']['is_essence_only']
+        self.assertEqual({x.id for x in self.rows(['life'])},{'mana','res'})
     def test_malformed(self):
         self.m['res']['spawn_weights']=[{'tag':'ring','weight':-1}]
         with self.assertRaises(ValueError):self.rows()

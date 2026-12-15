@@ -71,5 +71,34 @@
     "smoke_072_anoint_ui.py": "passed"
   },
   "gates_open": 7,
-  "notes": "Local Linux virtual display, synthetic market records in SQLite. No physical game, live market or validated external engines."
+  "notes": "Local Linux virtual display, synthetic market records in SQLite. No physical game, live market or validated external engines.",
+  "consolidation_commit": "85562dcd66d0a98e3d57faf2b0ad4e32f88fd507",
+  "consolidation_ci_jobs_passed": 8,
+  "consolidation_ci_runs": [
+    49589446110,
+    49589446335,
+    49589446389
+  ],
+  "public_catalog_probe": {
+    "runs": [
+      49589446157,
+      49589851064
+    ],
+    "catalogs_received": 6,
+    "poe1": {
+      "bases": 5670,
+      "mods": 41336,
+      "tree_nodes": 3462,
+      "eligible": 140,
+      "weight": "108490"
+    },
+    "poe2": {
+      "bases": 5921,
+      "mods": 18697,
+      "tree_nodes": 5593,
+      "scenario_error": "Flag essence ausente"
+    },
+    "patch_confirmed": false
+  },
+  "pool_fix_local_unit_passed": 959
 }
