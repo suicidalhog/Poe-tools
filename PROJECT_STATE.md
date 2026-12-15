@@ -1,3 +1,7 @@
+# Wraeclast 0.72-dev — Desktop
+
+Anoint/Instill: catálogo local declarado, receitas de amuleto, ordem preservada, materiais agregados e custo por histórico coerente; ausência de preço explícita. Interface nativa sob demanda. Novo empacotador por manifesto e CI Windows/Linux com testes da cópia extraída e artefatos. CI 0.71 aprovado; CI 0.72 deve ser verificado. Sem catálogo real de receitas, motor externo ou gameplay certificado; sete gates preservados. Android intacto.
+
 # Wraeclast 0.71-dev — Desktop
 
 Gaming adaptativo na fila principal: 750 ms inicial, após 8 ciclos vazios 1000 ms (Windows/visível), 2000 ms (Linux oculto), 150 ms se trabalho detectado. Reset ao receber mensagens, detectar trabalho, reabrir painel ou mudar preferências/modo. Client.txt tem timer apenas enquanto ativo; pausa cancela imediatamente. Sem persistência adicional, captura de jogo ou monitor de sistema. 947 testes locais, 8 smokes direcionados e backend fixture aprovados; CI 0.70 seis jobs aprovados. Hardware e gates pendentes.

@@ -1,4 +1,4 @@
-# 01 | Matriz funcional — v0.71-dev
+# 01 | Matriz funcional — v0.72-dev
 Esta é a referência de escopo atual; não é uma lista de promessas. Estados: **LOCAL** = função existente no escopo local, com testes de desenvolvimento; **PARCIAL** = existe implementação, mas faltam regras, dados, integração ou prova real; **NÃO** = recurso final não implementado. A indicação LOCAL não certifica gameplay. Nenhum gate de 1.0 foi aprovado. Linhas agrupam subfunções para evitar duplicação.
 
 | Área / função | Estado | Implementação atual e limites / motivo | Entrada no código |
@@ -103,3 +103,6 @@ Memória dedicada/compartilhada por instância de adaptador via CIM sob demanda.
 
 ## 0.71 — Gaming adaptativo (PARCIAL)
 Fila com backoff limitado e Client.txt sob demanda; testes locais e regressão direcionada. Não mede carga global, FPS ou consumo real.
+
+## 0.72 — Anoint/Instill (PARCIAL)
+Receitas declaradas de amuleto e estimativa por histórico recente. Sem catálogo real validado ou automação. Empacotamento por manifesto com CI da extração. Guia 49.

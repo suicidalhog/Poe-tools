@@ -1,5 +1,8 @@
-# Wraeclast Overlay v0.71-dev
+# Wraeclast Overlay v0.72-dev
 Assistente externo para Path of Exile 1/2. Versão de desenvolvimento, não v1.0. Não controla o jogo.
+
+## Novo na v0.72-dev
+Anoint/Instill com catálogo declarado, custos de histórico e empacotamento automatizado com testes da extração em Windows/Linux. [Guia](Documentacao/49_ANOINT_RELEASE_072.md). Gates de 1.0 continuam abertos.
 
 ## Novo na v0.71-dev
 Gaming adaptativo: a fila reduz consultas após oito ciclos vazios; Client.txt não agenda leituras quando pausado. [Guia](Documentacao/48_ADAPTIVE_GAMING_071.md).

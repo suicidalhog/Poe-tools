@@ -33,9 +33,9 @@ DEFAULT_TASKS=['Conferir rota e recompensas permanentes no guia da versão','Con
 class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
     def __init__(self,root,safe_window=False):
         self.safe_window=bool(safe_window)
-        self.r=root; root.title('Wraeclast Overlay 0.71-dev | Desktop Windows / Linux'); root.geometry('1050x720'); root.minsize(660,440); root.configure(bg=BG)
+        self.r=root; root.title('Wraeclast Overlay 0.72-dev | Desktop Windows / Linux'); root.geometry('1050x720'); root.minsize(660,440); root.configure(bg=BG)
         self.window_trace=window_safety.attach(root,'main')
-        logging.info('Inicialização desktop 0.71-dev: sistema=%s sessão=%s Tk=%s janela_segura=%s',sys.platform,platform_support.desktop_info()['session'],tk.TkVersion,self.safe_window)
+        logging.info('Inicialização desktop 0.72-dev: sistema=%s sessão=%s Tk=%s janela_segura=%s',sys.platform,platform_support.desktop_info()['session'],tk.TkVersion,self.safe_window)
         signature=storage.file_signature(CONFIG);self.db,self.storage_warning=storage.load(CONFIG);
         if signature!=storage.file_signature(CONFIG):self.storage_warning="Arquivo de perfis mudou durante a leitura; reinicie após revisão."
         self.writer=None
@@ -199,7 +199,7 @@ class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
         f=self.tabs['craft']; self.label(f,'Planejamento manual: use uma única moeda de referência em todos os valores. Nenhum clique ou craft é executado pelo aplicativo.'); r=ttk.Frame(f);r.pack(fill='x'); self.cvars=[]
         for i,(name,default) in enumerate([('Base','0'),('Tentativa','1'),('Chance %','10'),('Trade','0')]):
             ttk.Label(r,text=name).grid(row=0,column=i);v=tk.StringVar(value=default);self.cvars.append(v);ttk.Entry(r,textvariable=v,width=13).grid(row=1,column=i,padx=3)
-        self.target=tk.StringVar();self.label(f,'Mod alvo / etapa do craft');ttk.Entry(f,textvariable=self.target).pack(fill='x');self.budget=tk.StringVar(value='0');self.label(f,'Limite de gasto registrado por perfil (0 = sem limite; mesma moeda)');ttk.Entry(f,textvariable=self.budget).pack(fill='x');self.buttons(f,[('Calcular',self.calc),('Registrar falha',lambda:self.record(False)),('Registrar sucesso',lambda:self.record(True)),('Craft of Exile',lambda:self.open(LINKS['Craft of Exile']))]);self.cresult=tk.StringVar();ttk.Label(f,textvariable=self.cresult,wraplength=780).pack(anchor='w');self.craftout=self.text(f,8)
+        self.target=tk.StringVar();self.label(f,'Mod alvo / etapa do craft');ttk.Entry(f,textvariable=self.target).pack(fill='x');self.budget=tk.StringVar(value='0');self.label(f,'Limite de gasto registrado por perfil (0 = sem limite; mesma moeda)');ttk.Entry(f,textvariable=self.budget).pack(fill='x');self.buttons(f,[('Calcular',self.calc),('Registrar falha',lambda:self.record(False)),('Registrar sucesso',lambda:self.record(True)),('Craft of Exile',lambda:self.open(LINKS['Craft of Exile']))]);self.cresult=tk.StringVar();ttk.Label(f,textvariable=self.cresult,wraplength=780).pack(anchor='w');self.craftout=self.text(f,8);self.buttons(f,[('Anoint / Instill',lambda:action('anoint_planner_ui','open_anoint')(self))])
     def calc(self):
         try:
             b,c,p,m=[float(v.get().replace(',','.')) for v in self.cvars]; avg,n,hi=craft(b,c,p/100,m); self.cresult.set(f'Média: {avg:.2f} | 95%: {n} tentativas / {hi:.2f} | '+('Craft mais barato em média' if m>avg else 'Trade menor ou igual' if m>0 else 'Informe preço de compra')+'\nModelo independente, base reutilizável. Não modela pool de mods.')

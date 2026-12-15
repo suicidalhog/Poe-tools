@@ -871,7 +871,7 @@
     ]
   },
   "overlay.py": {
-    "after": "18279dba24c473718a6ef181b554ce61da61c933d1c0f2be530f67e7bf421ff1",
+    "after": "9939391354b5e4ba28e00661fb5f81c4b7d50c4c71489009df9e9c6c95ff4e3d",
     "before": [
       "02a92d8ed4f66f9692c456bc82bbbea6f86d387f761349f7c96949efa1109c2b",
       "11486bea07490aeb423a5cf38f5ab04f359ff3dce67eaded556f5f4a798de732",
@@ -936,7 +936,8 @@
       "5a266d2024a78cefd0b23b73837763cff69509fd46ca495d5f4f734e394b5271",
       "4a2e5b496202622d518d704804d8d8585faffd6fde954b17dd11aa98a7aecc21",
       "b62d6d9ae8e23099d036cc3d5240a4f809b89e74598de04a532ef8c5472eadd0",
-      "06240ddce98c6290df922a22f950fbaaa22798843567f30adfe83942511a3d7e"
+      "06240ddce98c6290df922a22f950fbaaa22798843567f30adfe83942511a3d7e",
+      "18279dba24c473718a6ef181b554ce61da61c933d1c0f2be530f67e7bf421ff1"
     ]
   },
   "overlay_item.py": {
@@ -2290,5 +2291,23 @@
       null
     ],
     "after": "a76d2df9dba2fa1b5bcd80431b2ca3d30643fade4e02e40ffe172462be6affa0"
+  },
+  "anoint_planner.py": {
+    "before": [
+      null
+    ],
+    "after": "83ae2bc0bf83bf05cc5027a3ca1a156ea95ba8dbe37d2aedc7d0267399d6652c"
+  },
+  "anoint_planner_ui.py": {
+    "before": [
+      null
+    ],
+    "after": "bcd679bd92ac8decf665737f8adf2c4d53999e358ec66371f66bfa984a66153e"
+  },
+  "test_anoint_planner.py": {
+    "before": [
+      null
+    ],
+    "after": "2e9f83ee1895c30dc651d4ecb3d94012528e7336d00e7aec7718b8015a7e42d0"
   }
 }
