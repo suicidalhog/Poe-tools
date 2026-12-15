@@ -305,7 +305,7 @@
     ]
   },
   "coletar_validacao.py": {
-    "after": "517253d81e7d86f21207f112a43b101167568804d668894ab4e09ee3a5f36062",
+    "after": "ffa2fa3dd6100379368a9999ec64666bb307f18ed1cf17d90e30a6ca615ebcd3",
     "before": [
       null,
       "07215bdbf26e7b2872cf9da40f2d76a8d4318c220cbb19444b4cd4a307921982",
@@ -353,7 +353,8 @@
       "d5df1263bab617740cc5e4c9450d0dd60e527c08814cc59d061225dc69848117",
       "59867809bd42dd6ca3b1024925fb18f681602ad64d3353e40311aedb55567037",
       "449143fae001d5c25388b1d4988806d3410b608f5daad9701a0c886dd7ab2607",
-      "c02578b425c830ed5da72f8c331ae43bf47c5d91dd4fa8f8d0f8d221aa51eea4"
+      "c02578b425c830ed5da72f8c331ae43bf47c5d91dd4fa8f8d0f8d221aa51eea4",
+      "517253d81e7d86f21207f112a43b101167568804d668894ab4e09ee3a5f36062"
     ]
   },
   "compact_overlay_ui.py": {
@@ -870,7 +871,7 @@
     ]
   },
   "overlay.py": {
-    "after": "06240ddce98c6290df922a22f950fbaaa22798843567f30adfe83942511a3d7e",
+    "after": "18279dba24c473718a6ef181b554ce61da61c933d1c0f2be530f67e7bf421ff1",
     "before": [
       "02a92d8ed4f66f9692c456bc82bbbea6f86d387f761349f7c96949efa1109c2b",
       "11486bea07490aeb423a5cf38f5ab04f359ff3dce67eaded556f5f4a798de732",
@@ -934,7 +935,8 @@
       "bae6ec2907d374dc53e866591517abf1534695c2053a7d562488844abe60d09f",
       "5a266d2024a78cefd0b23b73837763cff69509fd46ca495d5f4f734e394b5271",
       "4a2e5b496202622d518d704804d8d8585faffd6fde954b17dd11aa98a7aecc21",
-      "b62d6d9ae8e23099d036cc3d5240a4f809b89e74598de04a532ef8c5472eadd0"
+      "b62d6d9ae8e23099d036cc3d5240a4f809b89e74598de04a532ef8c5472eadd0",
+      "06240ddce98c6290df922a22f950fbaaa22798843567f30adfe83942511a3d7e"
     ]
   },
   "overlay_item.py": {
@@ -957,10 +959,11 @@
     ]
   },
   "performance.py": {
-    "after": "474b769f51f7a0e79d3fcc5b7acca5c2881bcca7718b865ac4ceb7abd510b123",
+    "after": "5a61b4634a4fbcd95f4dc28b17f2a38de782435ce2a67730792d63e994a05d74",
     "before": [
       null,
-      "febf41b4132d9ba362a42c66436de64b07217d4618075ca1ab3c79616d16bec3"
+      "febf41b4132d9ba362a42c66436de64b07217d4618075ca1ab3c79616d16bec3",
+      "474b769f51f7a0e79d3fcc5b7acca5c2881bcca7718b865ac4ceb7abd510b123"
     ]
   },
   "performance_compare.py": {
@@ -998,7 +1001,7 @@
     ]
   },
   "progress_ui.py": {
-    "after": "52f986cc3eaa70e1c611132094db95f2702f105e3ed5ec28808517860b9ef5e3",
+    "after": "15ef18a73e189fe8baf42fc050f7216b46e215c59bd579b81b276db7eb6a6b3e",
     "before": [
       "22487f2133599da7f1650ca3e438ba889fb3738cb4591fb6ffcea4a82b21fe6c",
       "6519d90f1e0304b4eaa53f0d34a89e0f813ac1d55bae861ef4ddf8f0cf12bb7b",
@@ -1008,7 +1011,8 @@
       "38cf30c12643457f4bcbd0cc238a90cbd02138d5841834282afc3032943b5676",
       "5289673916400d42db59b778f9205a22964f7dc324c2a23e2819349c974038cf",
       "cc3b96e59f923ead2a826d8515e8d808622a42ea653eeaf56f2fb0e4ec391a64",
-      "6c591cea5120a72a44956ef3a33fa4e5f9eaa0cd84b474b29ab2746b0ed7285e"
+      "6c591cea5120a72a44956ef3a33fa4e5f9eaa0cd84b474b29ab2746b0ed7285e",
+      "52f986cc3eaa70e1c611132094db95f2702f105e3ed5ec28808517860b9ef5e3"
     ]
   },
   "progression_plan.py": {
@@ -1518,7 +1522,7 @@
     ]
   },
   "suite_ui.py": {
-    "after": "042c763c8fa82693e67c9933618fb9ff6621e3b4220eea86e7a96ffe0c2375c9",
+    "after": "3e5b58157a3e23cbb58b14a7e860c706d92514e2dab19e9762a63fb53afee883",
     "before": [
       null,
       "07df63812e4369aa56076caac6402fc4998456209100d25920ae2543882a2ae5",
@@ -1533,7 +1537,8 @@
       "d90ad9d88662505079904e738feb6e709219fd3c9835ef46b08c007bbca7ca51",
       "0150c9955d4f8c54f2fb083e4c2a3767a58054713ab8901c7d9212fffe61da20",
       "b894322a7a82820a862ece8e99d5587fe18827d3f4b4b4419236fd436e017992",
-      "1e76f77e82e8883d8faaee48c589fc4d81ae7ef6267f4859c2cff015b662e46e"
+      "1e76f77e82e8883d8faaee48c589fc4d81ae7ef6267f4859c2cff015b662e46e",
+      "042c763c8fa82693e67c9933618fb9ff6621e3b4220eea86e7a96ffe0c2375c9"
     ]
   },
   "task_gate.py": {
@@ -2273,5 +2278,17 @@
     "before": [
       null
     ]
+  },
+  "test_adaptive_gaming.py": {
+    "before": [
+      null
+    ],
+    "after": "dc9427eb0b5261b2f83aefaffe88020f749fee8768ff36d5a323dc3bfa4c2f87"
+  },
+  "smoke_071_adaptive_gaming_ui.py": {
+    "before": [
+      null
+    ],
+    "after": "a76d2df9dba2fa1b5bcd80431b2ca3d30643fade4e02e40ffe172462be6affa0"
   }
 }

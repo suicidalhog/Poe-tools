@@ -34,3 +34,21 @@ def preferences(value):
 def policy(value):return POLICIES[preferences(value)['mode']]
 
 def animate(value):return preferences(value)['motion'] and policy(value).motion
+
+class AdaptiveQueue:
+    """Session-only bounded backoff of the existing Tk queue timer.
+
+    A received message or busy worker resets the idle streak. Windows keeps
+    a tighter bound because global hotkeys arrive through this same queue.
+    No new timer, system sampling or persistence.
+    """
+    def __init__(self):self.reset()
+    def reset(self):self.idle_cycles=0
+    def observe(self, *, gaming, active, handled):
+        if not gaming or active or handled:self.reset()
+        else:self.idle_cycles=min(8,self.idle_cycles+1)
+    def delay(self, policy, *, gaming, active, hidden, windows):
+        if active:
+            self.reset();return policy.active_poll
+        if not gaming or self.idle_cycles<8:return policy.idle_poll
+        return 2000 if hidden and not windows else 1000

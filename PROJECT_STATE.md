@@ -1,3 +1,7 @@
+# Wraeclast 0.71-dev — Desktop
+
+Gaming adaptativo na fila principal: 750 ms inicial, após 8 ciclos vazios 1000 ms (Windows/visível), 2000 ms (Linux oculto), 150 ms se trabalho detectado. Reset ao receber mensagens, detectar trabalho, reabrir painel ou mudar preferências/modo. Client.txt tem timer apenas enquanto ativo; pausa cancela imediatamente. Sem persistência adicional, captura de jogo ou monitor de sistema. 947 testes locais, 8 smokes direcionados e backend fixture aprovados; CI 0.70 seis jobs aprovados. Hardware e gates pendentes.
+
 # Wraeclast 0.70-dev — Desktop
 
 Memória gráfica dedicada/compartilhada WDDM no Windows via CIM/PowerShell do sistema, sob demanda, timeout 8 s, sem dependência pip ou monitoramento residente. Sem utilização/capacidade WDDM; nome LUID, não inferir modelo. NVIDIA opcional não deve ser somada a WDDM. CI desktop migra checkout v5 e setup-python v6 para Node.js 24; Android intacto. Hardware físico e sete gates ainda pendentes.

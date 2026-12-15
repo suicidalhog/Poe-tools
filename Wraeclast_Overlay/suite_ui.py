@@ -153,7 +153,7 @@ def open_basket(app):
 
 
 def low_resource(app):
-    opts=app.db.get('datahub',{});opts=opts if isinstance(opts,dict) else {};opts['auto']=False;opts['auto_market']=False;app.db['datahub']=opts;app.henabled.set(False);app.hmarketauto.set(False);app.haccount_auto.set(False);app.logwatch=False;app.compact();app.apply_preferences({**app.preferences,'mode':'Econômico'});app.status.set('Modo leve: futuras sincronizações e monitor local pausados; tarefas já iniciadas podem terminar. Sincronização manual disponível no Data Hub.')
+    opts=app.db.get('datahub',{});opts=opts if isinstance(opts,dict) else {};opts['auto']=False;opts['auto_market']=False;app.db['datahub']=opts;app.henabled.set(False);app.hmarketauto.set(False);app.haccount_auto.set(False);app.pause_log();app.compact();app.apply_preferences({**app.preferences,'mode':'Econômico'});app.status.set('Modo leve: futuras sincronizações e monitor local pausados; tarefas já iniciadas podem terminar. Sincronização manual disponível no Data Hub.')
 
 
 def open_progression(app):

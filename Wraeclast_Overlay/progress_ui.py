@@ -9,7 +9,7 @@ from market_history import History, source_id
 
 class ProgressUI:
     def make_progress(self,folder):
-        self.market_history=History(folder/'market-history.sqlite3');self.hcache=dh.Cache(folder/'catalog-cache');self.hcache.worker_gate=self.workers;self.hbusy=False;self.hlast=0;self.hcataloglast=0;self.hgeneration=0;self.hscope=None;self.hquotes=[];self.hmarket=None;self.haccount_until=0;self.haccount=None;self.haccount_auto=tk.BooleanVar(value=False);self.logtail=pg.LogTail();self.logwatch=False
+        self.market_history=History(folder/'market-history.sqlite3');self.hcache=dh.Cache(folder/'catalog-cache');self.hcache.worker_gate=self.workers;self.hbusy=False;self.hlast=0;self.hcataloglast=0;self.hgeneration=0;self.hscope=None;self.hquotes=[];self.hmarket=None;self.haccount_until=0;self.haccount=None;self.haccount_auto=tk.BooleanVar(value=False);self.logtail=pg.LogTail();self.logwatch=False;self._lv_id=None;self._lv_reads=0
         opts=self.db.get('datahub',{});opts=opts if isinstance(opts,dict) else {}
         self.henabled=tk.BooleanVar(value=opts.get('auto',False) is True and os.getenv('WRAECLAST_OFFLINE')!='1');self.hbackend=tk.StringVar(value=str(opts.get('backend','')));self.hmessage=tk.StringVar(value='Aguardando sincronização');self.hkind=tk.StringVar(value='tree');self.hquery=tk.StringVar();self.hcategory=tk.StringVar(value='Currency')
         self.hmarketauto=tk.BooleanVar(value=opts.get('auto_market',False) is True and os.getenv('WRAECLAST_OFFLINE')!='1');self.hinterval=tk.StringVar(value=str(opts.get('market_minutes',60)))
@@ -28,7 +28,7 @@ class ProgressUI:
         f=self.tabs['mapinspect'];self.label(f,'Cole mapa/waystone manualmente. Regras conservadoras EN/PT; não substitui a leitura dos modificadores. Ausência de alertas NÃO significa mapa seguro.');self.mflags={k:tk.BooleanVar(value=False) for k in ('elemental','physical','regen','leech')};r=ttk.Frame(f);r.pack(fill='x');
         for k,n in [('elemental','Dano elemental'),('physical','Dano físico'),('regen','Depende de regen'),('leech','Depende de leech')]:ttk.Checkbutton(r,text=n,variable=self.mflags[k]).pack(side='left')
         self.mraw=self.text(f,6);self.label(f,'Trechos perigosos adicionais (um por linha)');self.mcustom=self.text(f,3);self.buttons(f,[('Ler clipboard + analisar',self.mclip),('Analisar',self.mreport),('Salvar critérios',self.msave),('Copiar relatório',lambda:self.copy(self.get(self.mout)))]);self.mout=self.text(f,7)
-        self.r.after(1500,self.htick);self.r.after(self.policy.log_poll if self.logwatch else self.policy.idle_tick,self.lvtick)
+        self.r.after(1500,self.htick)
     def hretry_dns(self):
         if self.hbusy or not self.workers.available():self.hmessage.set('Operação em curso; tente após concluir.');return
         self.hcache.reset_dns();self.hmessage.set('Pausa DNS limpa nesta sessão. Clique em Sincronizar agora; limites HTTP continuam ativos.')
@@ -61,7 +61,7 @@ class ProgressUI:
             prior=self.db.get('datahub',{});prior=prior if isinstance(prior,dict) else {}
             self.henabled.set(prior.get('auto',False) is True and os.getenv('WRAECLAST_OFFLINE')!='1');self.hmarketauto.set(prior.get('auto_market',False) is True and os.getenv('WRAECLAST_OFFLINE')!='1');self.hmessage.set(str(e))
     def preset(self):
-        g,l,c=json.loads(self.current);p=self.db['profiles'][self.current];self.hgeneration+=1;self.hscope=None;self.hquotes=[];self.hmarket=None;self.hlast=0;self.hcataloglast=0;self.haccount=None;self.haccount_auto.set(False);self.logwatch=False;self.logtail=pg.LogTail();self.lvarea.set('Área não detectada');self.lvstatus.set('Monitor desligado (ative no perfil correto)');self.lv.set(str(p.get('leveling_level','1')));self.hkindbox['values']=list(dh.catalog(g));self.hkind.set('tree');self.hcatbox['values']=economy.CATEGORIES[g]+dh.UNIQUE[g];self.hcategory.set('Currency');self.hquery.set('');self.put(self.hsummary,'');self.put(self.hout,'');self.hmessage.set('Dados do perfil serão sincronizados se habilitado; confira a seleção versionada');self.put(self.mraw,'');self.put(self.mout,'');self.put(self.mcustom,p.get('map_custom',''));mf=p.get('map_flags',{});mf=mf if isinstance(mf,dict) else {}
+        g,l,c=json.loads(self.current);p=self.db['profiles'][self.current];self.hgeneration+=1;self.hscope=None;self.hquotes=[];self.hmarket=None;self.hlast=0;self.hcataloglast=0;self.haccount=None;self.haccount_auto.set(False);self.pause_log();self.logtail=pg.LogTail();self.lvarea.set('Área não detectada');self.lvstatus.set('Monitor desligado (ative no perfil correto)');self.lv.set(str(p.get('leveling_level','1')));self.hkindbox['values']=list(dh.catalog(g));self.hkind.set('tree');self.hcatbox['values']=economy.CATEGORIES[g]+dh.UNIQUE[g];self.hcategory.set('Currency');self.hquery.set('');self.put(self.hsummary,'');self.put(self.hout,'');self.hmessage.set('Dados do perfil serão sincronizados se habilitado; confira a seleção versionada');self.put(self.mraw,'');self.put(self.mout,'');self.put(self.mcustom,p.get('map_custom',''));mf=p.get('map_flags',{});mf=mf if isinstance(mf,dict) else {}
         for k,v in self.mflags.items():v.set(mf.get(k,False) is True)
         self.lvreport(False);self.atreport();self.r.after(1500,self.htick_once)
     def htick_once(self):
@@ -150,21 +150,28 @@ class ProgressUI:
             self.put(self.lvout,report)
         except Exception as e:self.put(self.lvout,str(e))
     def lvtoggle(self):
-        if self.logwatch:self.logwatch=False;self.lvstatus.set('Monitor pausado');return
+        if self.logwatch:self.pause_log();return
         p=self.logpath.get()
         if not p or not Path(p).is_file():self.lvstatus.set('Selecione Client.txt do jogo atual');return
         if not messagebox.askyesno('Leitura local','Ler novas linhas do Client.txt para detectar área e nível? Nada será enviado à internet. Confirme jogo e personagem corretos.'):return
         self.logtail=pg.LogTail();self.logwatch=True;self.lvstatus.set('Leitura ativa; área é do log, confirme personagem. Quest não é marcada automaticamente.')
         try:self.logtail.read(p,json.loads(self.current)[2])
-        except Exception as e:self.logwatch=False;self.lvstatus.set(str(e))
+        except Exception as e:self.pause_log(str(e))
+        self.schedule_log()
+    def pause_log(self,message="Monitor pausado"):
+        self.logwatch=False;self.schedule_log();self.lvstatus.set(message)
+    def schedule_log(self):
+        if self._lv_id is not None:self.r.after_cancel(self._lv_id);self._lv_id=None
+        if self.logwatch:self._lv_id=self.r.after(self.policy.log_poll,self.lvtick)
     def lvtick(self):
+        self._lv_id=None
         if self.logwatch:
             try:
-                a,l=self.logtail.read(self.logpath.get(),json.loads(self.current)[2])
+                self._lv_reads+=1;a,l=self.logtail.read(self.logpath.get(),json.loads(self.current)[2])
                 if a:self.lvarea.set('Área (log): '+a);self.record_area(a)
                 if l:self.lv.set(str(l));self.lvreport()
-            except Exception as e:self.logwatch=False;self.lvstatus.set('Monitor pausado: '+str(e))
-        self.r.after(self.policy.log_poll if self.logwatch else self.policy.idle_tick,self.lvtick)
+            except Exception as e:self.pause_log('Monitor pausado: '+str(e))
+        self.schedule_log()
     def lvauto(self):
         if self.haccount_auto.get():
             if not all(os.getenv(k) for k in ('WRAECLAST_GGG_TOKEN','WRAECLAST_GGG_CLIENT_ID','WRAECLAST_GGG_CONTACT')) or not messagebox.askyesno('OAuth GGG','Consultar periodicamente o snapshot do personagem selecionado usando a autorização oficial configurada? Somente leitura; dados do inventário permanecem locais.'):

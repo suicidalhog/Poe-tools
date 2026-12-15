@@ -33,16 +33,16 @@ DEFAULT_TASKS=['Conferir rota e recompensas permanentes no guia da versão','Con
 class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
     def __init__(self,root,safe_window=False):
         self.safe_window=bool(safe_window)
-        self.r=root; root.title('Wraeclast Overlay 0.70-dev | Desktop Windows / Linux'); root.geometry('1050x720'); root.minsize(660,440); root.configure(bg=BG)
+        self.r=root; root.title('Wraeclast Overlay 0.71-dev | Desktop Windows / Linux'); root.geometry('1050x720'); root.minsize(660,440); root.configure(bg=BG)
         self.window_trace=window_safety.attach(root,'main')
-        logging.info('Inicialização desktop 0.70-dev: sistema=%s sessão=%s Tk=%s janela_segura=%s',sys.platform,platform_support.desktop_info()['session'],tk.TkVersion,self.safe_window)
+        logging.info('Inicialização desktop 0.71-dev: sistema=%s sessão=%s Tk=%s janela_segura=%s',sys.platform,platform_support.desktop_info()['session'],tk.TkVersion,self.safe_window)
         signature=storage.file_signature(CONFIG);self.db,self.storage_warning=storage.load(CONFIG);
         if signature!=storage.file_signature(CONFIG):self.storage_warning="Arquivo de perfis mudou durante a leitura; reinicie após revisão."
         self.writer=None
         if not self.storage_warning:
             try:self.writer=storage.ProfileWriter(CONFIG,self.db,signature)
             except (ValueError,TypeError,OverflowError) as exc:self.storage_warning='Perfil não serializável; salvamento bloqueado: '+str(exc)
-        self.workers=TaskGate();self.gaming=tk.BooleanVar(value=False);self.preferences=perf.preferences(self.db.get("appearance"));self.policy=perf.policy(self.preferences);self._poll_id=None;self._autosave_id=None;self._clock_id=None;self._poll_count=0;self._text_updates=0; self.raw_pob=''; self.engine_metrics_record=None; self.market_rows=[]; self.market_scope=None; self.league_ids={}; self.brainproc=None; self.proc_lock=threading.Lock()
+        self.workers=TaskGate();self.gaming=tk.BooleanVar(value=False);self.preferences=perf.preferences(self.db.get("appearance"));self.policy=perf.policy(self.preferences);self._poll_id=None;self._autosave_id=None;self._clock_id=None;self._poll_count=0;self.queue_adaptive=perf.AdaptiveQueue();self._poll_delay=0;self._text_updates=0; self.raw_pob=''; self.engine_metrics_record=None; self.market_rows=[]; self.market_scope=None; self.league_ids={}; self.brainproc=None; self.proc_lock=threading.Lock()
         root.report_callback_exception=self.callback_error
         self.db.setdefault('profiles',{}); self.current=None; self.hotq=queue.Queue(); self.stop=threading.Event(); self.job=False; self.timer=None; self.elapsed=0
         s=ttk.Style(); s.theme_use('clam'); s.configure('.',background=BG,foreground=FG,fieldbackground=PANEL,font=('Segoe UI',10)); s.configure('TButton',background=PANEL,foreground=FG,padding=6); s.map('TButton',background=[('active','#38414a')]); s.configure('TNotebook',background=BG,borderwidth=0); s.configure('TNotebook.Tab',padding=(9,6)); s.map('TNotebook.Tab',background=[('selected','#594829')],foreground=[('selected','#fff2d4')]); s.configure('TEntry',fieldbackground=PANEL,foreground=FG); s.configure('TCombobox',fieldbackground=PANEL,foreground=FG); s.map('TCombobox',fieldbackground=[('readonly',PANEL)],foreground=[('readonly',FG)]); s.configure('Treeview',background=PANEL,fieldbackground=PANEL,foreground=FG); s.configure('Treeview.Heading',background=BG,foreground=GOLD)
@@ -58,7 +58,7 @@ class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
         if os.name=='nt' and os.getenv('WRAECLAST_DIAGNOSTIC')!='1': threading.Thread(target=self.hotkeys,daemon=True).start()
         else: self.status.set('Atalhos locais Ctrl+Shift+F7–F12; globais indisponíveis nesta sessão')
         self.bind_local_shortcuts()
-        self.schedule_poll(); self.tick(); self.schedule_autosave()
+        root.bind("<Map>",self._queue_mapped,add="+");self.schedule_poll(); self.tick(); self.schedule_autosave()
         if self.storage_warning: self.r.after(200,lambda:messagebox.showwarning('Recuperação',self.storage_warning))
     def bind_local_shortcuts(self):
         actions={7:self.open_wheel,8:self.qhot,9:self.toggle,10:lambda:hot_item(self),11:lambda:self.go('campaign'),12:lambda:self.go('craft')}
@@ -82,15 +82,20 @@ class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
     def apply_preferences(self,values):
         if self.safe_window:values={**values,'pin':self.preferences['pin']}
         self.preferences=perf.preferences(values);self.policy=perf.GAMING_POLICY if self.gaming.get() else perf.policy(self.preferences);self.db['appearance']=self.preferences
-        apply_appearance(self);self.schedule_poll();self.schedule_autosave();self.tick();return self.save()
+        apply_appearance(self);self.queue_adaptive.reset();self.schedule_poll();self.schedule_autosave();self.schedule_log();self.tick();return self.save()
     def set_gaming(self):
         enabled=self.gaming.get();self.policy=perf.GAMING_POLICY if enabled else perf.policy(self.preferences)
-        self.schedule_poll();self.schedule_autosave()
+        self.queue_adaptive.reset();self.schedule_poll();self.schedule_autosave();self.schedule_log()
         self.status.set('Gaming: auto catálogos/preços e OAuth pausados; leitura de log mais lenta. Operações iniciadas podem terminar.' if enabled else 'Gaming desativado; preferências e sincronização automática retomam no próximo tick.')
+    def queue_active(self):
+        return self.job or not self.workers.available() or getattr(self,'hbusy',False) or not self.hotq.empty()
+    def _queue_mapped(self,event):
+        if event.widget is self.r and self.gaming.get() and not self.stop.is_set():
+            self.queue_adaptive.reset();self.schedule_poll()
     def schedule_poll(self):
         if self._poll_id is not None:self.r.after_cancel(self._poll_id)
-        active=self.job or not self.workers.available() or getattr(self,'hbusy',False) or not self.hotq.empty()
-        self._poll_id=self.r.after(self.policy.active_poll if active else self.policy.idle_poll,self.poll)
+        self._poll_delay=self.queue_adaptive.delay(self.policy,gaming=self.gaming.get(),active=self.queue_active(),hidden=self.r.state() in ('withdrawn','iconic'),windows=os.name=='nt')
+        self._poll_id=self.r.after(self._poll_delay,self.poll)
     def schedule_autosave(self):
         if self._autosave_id is not None:self.r.after_cancel(self._autosave_id)
         self._autosave_id=self.r.after(self.policy.autosave,self.autosave)
@@ -224,7 +229,7 @@ class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
         p=filedialog.askopenfilename(filetypes=[('Logs','*.txt'),('Todos','*.*')]);
         if p:self.set_client_log(p)
     def set_client_log(self,p):
-        if self.logwatch:self.logwatch=False;self.lvstatus.set('Monitor pausado; reative para ler o novo log')
+        if self.logwatch:self.pause_log('Monitor pausado; reative para ler o novo log')
         self.logpath.set(str(p));self.save()
     def discover_log(self):
         scope=self.current
@@ -378,7 +383,7 @@ class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
         q=self.market_filter.get().casefold();rows=[(n,p,v) for n,p,v in self.market_rows if q in str(n).casefold()];self.put(self.marketout,'Nome | Preço (moeda de referência) | Volume\n'+'\n'.join(f'{n} | {p:.5g} | {v if v is not None else "—"}' for n,p,v in rows[:500]))
     def make_diag(self):
         f=self.tabs['diag'];self.label(f,'Ferramentas de recuperação. Não apaga arquivos do jogo nem altera o Windows.');self.buttons(f,[('Diagnóstico',self.show_diag),('Medir recursos',lambda:action('resource_monitor_ui','open_monitor')(self,DATA)),('Backup manual',self.export_backup),('Abrir pasta de dados',self.open_data),('Recuperar perfis',self.recover_db)]);self.buttons(f,[('Frametime CSV',lambda:action('frametime_ui','open_analyzer')(self)),('GPU / VRAM',lambda:action('gpu_monitor_ui','open_gpu')(self))]);self.diagout=self.text(f,12)
-    def show_diag(self):self.put(self.diagout,f'Python: {sys.version}\nTk: {tk.TkVersion}\nSistema: {sys.platform} / {platform_support.desktop_info()["session"]}\nDados: {DATA}\nPerfis: {len(self.db["profiles"])}\nuv: {shutil.which("uv") or "não instalado"}\nAtalho de mostrar: {getattr(self,"hotok",False)}\nArmazenamento: {self.storage_warning or "normal"}\nLog: {DATA / "overlay.log"}\nModo: {self.preferences["mode"]} | Gaming: {self.gaming.get()} | Janela segura: {self.safe_window}\nWorkers: {self.workers.snapshot()}\nConsultas da fila: {self._poll_count}\nGravações nesta sessão: {self.writer.writes if self.writer else 0}\nGravações evitadas: {self.writer.skips if self.writer else 0}\nSubstituições de texto: {self._text_updates}')
+    def show_diag(self):self.put(self.diagout,f'Python: {sys.version}\nTk: {tk.TkVersion}\nSistema: {sys.platform} / {platform_support.desktop_info()["session"]}\nDados: {DATA}\nPerfis: {len(self.db["profiles"])}\nuv: {shutil.which("uv") or "não instalado"}\nAtalho de mostrar: {getattr(self,"hotok",False)}\nArmazenamento: {self.storage_warning or "normal"}\nLog: {DATA / "overlay.log"}\nModo: {self.preferences["mode"]} | Gaming: {self.gaming.get()} | Janela segura: {self.safe_window}\nWorkers: {self.workers.snapshot()}\nConsultas da fila: {self._poll_count} | próximo intervalo: {self._poll_delay} ms | ciclos ociosos: {self.queue_adaptive.idle_cycles}\nClient.txt: {"ativo" if self.logwatch else "pausado"} | leituras periódicas: {self._lv_reads}\nGravações nesta sessão: {self.writer.writes if self.writer else 0}\nGravações evitadas: {self.writer.skips if self.writer else 0}\nSubstituições de texto: {self._text_updates}')
     def open_data(self):
         try:
             if not platform_support.open_folder(DATA):self.status.set('Não foi possível abrir a pasta; confira o caminho no diagnóstico.')
@@ -418,10 +423,10 @@ class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
         finally:
             for i in regs:u.UnregisterHotKey(None,i)
     def poll(self):
-        self._poll_id=None;self._poll_count+=1
+        self._poll_id=None;self._poll_count+=1;handled=False;was_active=self.queue_active()
         try:
             for _ in range(64):
-                k,v=self.hotq.get_nowait()
+                k,v=self.hotq.get_nowait();handled=True
                 if k=='hot':{1:self.toggle,2:lambda:hot_item(self),3:lambda:self.go('campaign'),4:lambda:self.go('craft'),5:self.qhot,6:self.open_wheel}[v]()
                 elif k=='brain':self.job=False;self.engine_receipt=None;self.put(self.brainout,v[:60000]);self.status.set('CLI interrompida ou incompatível; confira a saída')
                 elif k=='brain_result':
@@ -437,7 +442,8 @@ class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
                 elif k=='hotstatus':self.hotok=1 in v;self.status.set(f'Atalhos registrados: {len(v)}/6. Se houver conflito, use os botões.')
         except queue.Empty:pass
         finally:
-            if not self.stop.is_set():self.schedule_poll()
+            if not self.stop.is_set():
+                self.queue_adaptive.observe(gaming=self.gaming.get(),active=was_active or self.queue_active(),handled=handled);self.schedule_poll()
     def close(self):
         if self.splits.rows and not messagebox.askyesno('Splits','Os splits em memória serão descartados. Exporte antes se necessário. Fechar?'):return
         if self.job and not messagebox.askyesno('Motor externo','Cancelar operação e fechar?'):return

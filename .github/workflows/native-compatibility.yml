@@ -42,6 +42,7 @@ jobs:
           xvfb-run -a python -B smoke_066_frametime_ui.py
           xvfb-run -a python -B smoke_067_safe_window_ui.py
           xvfb-run -a python -B smoke_069_gpu_ui.py
+          xvfb-run -a python -B smoke_071_adaptive_gaming_ui.py
       - name: Windows Tkinter and SQLite
         if: runner.os == 'Windows'
         run: python -B -c "import tkinter as tk, sqlite3; root=tk.Tk(); root.withdraw(); root.update(); root.destroy(); print(sqlite3.sqlite_version)"
@@ -62,3 +63,5 @@ jobs:
           python -B smoke_067_safe_window_ui.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B smoke_069_gpu_ui.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B smoke_071_adaptive_gaming_ui.py

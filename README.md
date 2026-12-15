@@ -1,5 +1,8 @@
-# Wraeclast Overlay v0.70-dev
+# Wraeclast Overlay v0.71-dev
 Assistente externo para Path of Exile 1/2. Versão de desenvolvimento, não v1.0. Não controla o jogo.
+
+## Novo na v0.71-dev
+Gaming adaptativo: a fila reduz consultas após oito ciclos vazios; Client.txt não agenda leituras quando pausado. [Guia](Documentacao/48_ADAPTIVE_GAMING_071.md).
 
 ## Novo na v0.70-dev
 GPU / VRAM sob demanda: Linux AMDGPU, memória dedicada/compartilhada WDDM no Windows (AMD/Intel/NVIDIA conforme driver) e NVIDIA opcional em Linux/Windows. Sem percentual ou capacidade pelo WDDM; não some provedores. [Guia WDDM](Documentacao/47_WDDM_GPU_070.md). [Guia](Documentacao/46_GPU_MONITOR_069.md). Performance Advisor: comparação de duas capturas offline em Diagnóstico → Frametime CSV → Comparar 2 CSVs. [Guia](Documentacao/45_PERFORMANCE_COMPARE_068.md). Modo de janela segura, log de visibilidade e correção de assinatura de CSV para Windows. [Guia](Documentacao/44_WINDOW_SAFETY_067.md). Frametime e cache anteriores preservados. Código desktop Windows/Linux; laboratório Android preservado no repositório, fora desta rodada.

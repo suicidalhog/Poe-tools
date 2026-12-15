@@ -1,4 +1,4 @@
-# 01 | Matriz funcional — v0.70-dev
+# 01 | Matriz funcional — v0.71-dev
 Esta é a referência de escopo atual; não é uma lista de promessas. Estados: **LOCAL** = função existente no escopo local, com testes de desenvolvimento; **PARCIAL** = existe implementação, mas faltam regras, dados, integração ou prova real; **NÃO** = recurso final não implementado. A indicação LOCAL não certifica gameplay. Nenhum gate de 1.0 foi aprovado. Linhas agrupam subfunções para evitar duplicação.
 
 | Área / função | Estado | Implementação atual e limites / motivo | Entrada no código |
@@ -100,3 +100,6 @@ Amostra sob demanda AMDGPU Linux, NVIDIA opcional Windows/Linux; não mede FPS, 
 
 ## 0.70 — Windows WDDM (PARCIAL)
 Memória dedicada/compartilhada por instância de adaptador via CIM sob demanda. Utilização e capacidade WDDM indisponíveis. Hardware físico pendente.
+
+## 0.71 — Gaming adaptativo (PARCIAL)
+Fila com backoff limitado e Client.txt sob demanda; testes locais e regressão direcionada. Não mede carga global, FPS ou consumo real.
