@@ -305,7 +305,7 @@
     ]
   },
   "coletar_validacao.py": {
-    "after": "ffa2fa3dd6100379368a9999ec64666bb307f18ed1cf17d90e30a6ca615ebcd3",
+    "after": "8c47a279d9ecdce6c08c8f8f41eaae8d4f7d5f7119da65a8f2c58b53b1365c0f",
     "before": [
       null,
       "07215bdbf26e7b2872cf9da40f2d76a8d4318c220cbb19444b4cd4a307921982",
@@ -354,7 +354,8 @@
       "59867809bd42dd6ca3b1024925fb18f681602ad64d3353e40311aedb55567037",
       "449143fae001d5c25388b1d4988806d3410b608f5daad9701a0c886dd7ab2607",
       "c02578b425c830ed5da72f8c331ae43bf47c5d91dd4fa8f8d0f8d221aa51eea4",
-      "517253d81e7d86f21207f112a43b101167568804d668894ab4e09ee3a5f36062"
+      "517253d81e7d86f21207f112a43b101167568804d668894ab4e09ee3a5f36062",
+      "ffa2fa3dd6100379368a9999ec64666bb307f18ed1cf17d90e30a6ca615ebcd3"
     ]
   },
   "compact_overlay_ui.py": {
@@ -2309,5 +2310,11 @@
       null
     ],
     "after": "2e9f83ee1895c30dc651d4ecb3d94012528e7336d00e7aec7718b8015a7e42d0"
+  },
+  "smoke_072_anoint_ui.py": {
+    "before": [
+      null
+    ],
+    "after": "d07fc4606338e3820eb596133732b675d68088492b6bbd3dc3e3a399b9e35fa4"
   }
 }

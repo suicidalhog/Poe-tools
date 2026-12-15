@@ -1,6 +1,6 @@
 # Wraeclast 0.72-dev — Desktop
 
-Anoint/Instill: catálogo local declarado, receitas de amuleto, ordem preservada, materiais agregados e custo por histórico coerente; ausência de preço explícita. Interface nativa sob demanda. Novo empacotador por manifesto e CI Windows/Linux com testes da cópia extraída e artefatos. CI 0.71 aprovado; CI 0.72 deve ser verificado. Sem catálogo real de receitas, motor externo ou gameplay certificado; sete gates preservados. Android intacto.
+Anoint/Instill: catálogo local declarado, receitas de amuleto, ordem preservada, materiais agregados e custo por histórico coerente; ausência de preço explícita. Interface nativa sob demanda. Novo empacotador por manifesto e CI Windows/Linux com testes da cópia extraída e artefatos. CI 0.71 aprovado; CI inicial 0.72: 8 jobs aprovados (4 regressão, 2 interface e 2 empacotamento), 955 testes na extração Linux. Regressões gráficas locais: 60/60, incluindo SQLite na nova tela. Nova revisão acrescenta smoke ao CI e consulta pública independente; nenhum gate liberado. Sem catálogo real de receitas, motor externo ou gameplay certificado; sete gates preservados. Android intacto.
 
 # Wraeclast 0.71-dev — Desktop
 

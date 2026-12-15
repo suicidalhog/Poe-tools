@@ -8,3 +8,5 @@ Use nomes exatos de mercado e três ingredientes para receita de amuleto. PoE1 O
 
 Na raiz: python -B EMPACOTAR_DESKTOP.py --out release-package
 ZIP somente dos arquivos do manifesto, hashes e suíte/backend da cópia extraída com perfil isolado. BUILD_REPORT.json registra tamanho, hash, arquivos e gates. Workflow Verified desktop package executa em Windows/Linux, publica artefatos somente após sucesso. Não inclui arquivos privados locais nem promove 1.0. Android inalterado.
+
+Consulta de catálogos públicos em CI separado (Public catalog probe): executa o diagnóstico existente uma vez, sem conta, tokens ou preços. O relatório distingue resposta obtida e falha; o job bem-sucedido indica somente conclusão do diagnóstico, não validade do patch ou aprovação dos gates.

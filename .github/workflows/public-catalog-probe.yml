@@ -1,0 +1,31 @@
+name: Public catalog probe
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/public-catalog-probe.yml'
+      - 'Wraeclast_Overlay/datahub.py'
+      - 'Wraeclast_Overlay/validar_ambiente.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: One read-only public catalog diagnostic (not a release gate pass)
+        working-directory: Wraeclast_Overlay
+        run: |
+          python -B validar_ambiente.py --sync --cache "$RUNNER_TEMP/catalog-cache" --out "$RUNNER_TEMP/catalog-report"
+          cat "$RUNNER_TEMP/catalog-report/diagnostico.json"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: public-catalog-diagnostic
+          path: ${{ runner.temp }}/catalog-report/diagnostico.json
+          if-no-files-found: error
+          retention-days: 30
