@@ -2,7 +2,7 @@
   ".github/workflows/desktop-package.yml": "de4a3dcfeab00f0e5d8d01e897d73d6ad70ee87742e9e2ce2e6864bfd99ff1f1",
   ".github/workflows/native-compatibility.yml": "30b8928d95309dba6a1091df9f482c9f4c4af207f8b5c7cb8b3af601f73d6914",
   ".github/workflows/offline.yml": "6a1d4312652109deaa63b0cc704db690bdcafef949fa62d696f1076607bd5c76",
-  ".github/workflows/public-catalog-probe.yml": "8a6e26cf24863555d7a81f791d8a65b8736d9a65c0368b3686f8a26d5c025bd5",
+  ".github/workflows/public-catalog-probe.yml": "abd798905df2bde2da08ea4f613a815d4551a650e78f0981b5ecceb5127a8054",
   ".gitignore": "e13b0e1204cd58175a11d546821afcfeb0d9680eb6c31e111b42ea68991d5022",
   "Atualizador/LEIA-ME.md": "a7dcc50dc3909842569d7202df1576dd683cd1073c05d17e282e2485448e9b15",
   "Atualizador/aplicar_patch_071.py": "956bb23fa1fac0d835fd2203416bb9e8b41f7bd0be85f7b8c048ac1267b78f94",

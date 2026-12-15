@@ -23,9 +23,12 @@ jobs:
         run: |
           python -B validar_ambiente.py --sync --cache "$RUNNER_TEMP/catalog-cache" --out "$RUNNER_TEMP/catalog-report"
           cat "$RUNNER_TEMP/catalog-report/diagnostico.json"
+          # Detailed solver diagnosis uses the SAME public cache, with no new fetch.
+          python -B diagnostico_crafting.py --cache "$RUNNER_TEMP/catalog-cache" --game "PoE 2" > "$RUNNER_TEMP/catalog-report/poe2_crafting.json" || true
+          cat "$RUNNER_TEMP/catalog-report/poe2_crafting.json"
       - uses: actions/upload-artifact@v6
         with:
           name: public-catalog-diagnostic
-          path: ${{ runner.temp }}/catalog-report/diagnostico.json
+          path: ${{ runner.temp }}/catalog-report/*.json
           if-no-files-found: error
           retention-days: 30
