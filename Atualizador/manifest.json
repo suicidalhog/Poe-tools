@@ -305,7 +305,7 @@
     ]
   },
   "coletar_validacao.py": {
-    "after": "c02578b425c830ed5da72f8c331ae43bf47c5d91dd4fa8f8d0f8d221aa51eea4",
+    "after": "517253d81e7d86f21207f112a43b101167568804d668894ab4e09ee3a5f36062",
     "before": [
       null,
       "07215bdbf26e7b2872cf9da40f2d76a8d4318c220cbb19444b4cd4a307921982",
@@ -352,7 +352,8 @@
       "3bece244e5226eaafe810316387d121def4ef96a6fcd1f51ebf36dc625e106e8",
       "d5df1263bab617740cc5e4c9450d0dd60e527c08814cc59d061225dc69848117",
       "59867809bd42dd6ca3b1024925fb18f681602ad64d3353e40311aedb55567037",
-      "449143fae001d5c25388b1d4988806d3410b608f5daad9701a0c886dd7ab2607"
+      "449143fae001d5c25388b1d4988806d3410b608f5daad9701a0c886dd7ab2607",
+      "c02578b425c830ed5da72f8c331ae43bf47c5d91dd4fa8f8d0f8d221aa51eea4"
     ]
   },
   "compact_overlay_ui.py": {
@@ -855,7 +856,7 @@
     ]
   },
   "overlay.py": {
-    "after": "4a2e5b496202622d518d704804d8d8585faffd6fde954b17dd11aa98a7aecc21",
+    "after": "b62d6d9ae8e23099d036cc3d5240a4f809b89e74598de04a532ef8c5472eadd0",
     "before": [
       "02a92d8ed4f66f9692c456bc82bbbea6f86d387f761349f7c96949efa1109c2b",
       "11486bea07490aeb423a5cf38f5ab04f359ff3dce67eaded556f5f4a798de732",
@@ -917,7 +918,8 @@
       "60290b1a6393cebf92081231971a07d9b948c846005db5815302d8f757bf5ff6",
       "01d15238d1c6a59bebc5bf1925ef357ca52d67ec60e9a60cd9b57129598627ff",
       "bae6ec2907d374dc53e866591517abf1534695c2053a7d562488844abe60d09f",
-      "5a266d2024a78cefd0b23b73837763cff69509fd46ca495d5f4f734e394b5271"
+      "5a266d2024a78cefd0b23b73837763cff69509fd46ca495d5f4f734e394b5271",
+      "4a2e5b496202622d518d704804d8d8585faffd6fde954b17dd11aa98a7aecc21"
     ]
   },
   "overlay_item.py": {
@@ -2237,5 +2239,29 @@
       null
     ],
     "after": "70bf47ca5537e42a0ef350459334742d7de5d4fe405b4875d4e61c02cff9ae63"
+  },
+  "gpu_monitor.py": {
+    "before": [
+      null
+    ],
+    "after": "f67fafbe2fe857dc2dd475cb0b74030eba1917ce99ac71cb5e38aeb455b51e2f"
+  },
+  "gpu_monitor_ui.py": {
+    "before": [
+      null
+    ],
+    "after": "4a4a6549c40034a684d83a947d52aaa761a0ffa096f19b89abfab199ee2ec9f4"
+  },
+  "smoke_069_gpu_ui.py": {
+    "before": [
+      null
+    ],
+    "after": "42ef7bad6be3be84770b05755f18fb2cd467fb7e1afdd91c2dce62e776692b61"
+  },
+  "test_gpu_monitor.py": {
+    "before": [
+      null
+    ],
+    "after": "c9f61ebffba753d8f686860273dccdf15b07a44d43602a3994f7e3b1b954142a"
   }
 }

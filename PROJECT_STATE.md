@@ -1,3 +1,7 @@
+# Wraeclast 0.69-dev — Desktop
+
+GPU/VRAM sob demanda em Diagnóstico: Linux AMDGPU sysfs e NVIDIA opcional via nvidia-smi instalado, em ambos os sistemas. Sem captura residente, nenhuma dependência obrigatória, um worker compartilhado, timeout NVIDIA de 5 s. Valores ausentes explícitos; dispositivo inteiro, não jogo/overlay isolado. Windows AMD/Intel e hardware real pendentes. CI 0.68: seis jobs aprovados. 929 testes locais, smoke gráfico 069 e backend simulado aprovados. Android preservado; sete gates abertos.
+
 # Wraeclast 0.68-dev — Desktop
 
 Performance Advisor offline: compara duas capturas de um fluxo válido, mesmo executável/métrica/alvo; variações relativas de FPS, P50/P95/P99, 1% low e diferenças em pontos percentuais acima do orçamento. Avisos de amostra curta, inválidos e contagens díspares. Worker compartilhado, cancelável, sem coleta em background. 919 testes locais. Correção 0.67 ainda não publicada no início da rodada; CI Windows 3.13 deve validar ambas. Android preservado; sete gates abertos.

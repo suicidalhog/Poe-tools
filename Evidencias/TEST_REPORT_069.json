@@ -1,0 +1,26 @@
+{
+  "version": "0.69-dev",
+  "local": {
+    "unit_passed": 929,
+    "new_tests": 10,
+    "native_smokes": [
+      "smoke_069_gpu_ui.py"
+    ],
+    "backend_fixture": "passed",
+    "updater_068": "applied; 919 before and 929 after; reinstall dry-run zero pending",
+    "release_gates_preserved": true,
+    "host_gpu_devices_detected": 0
+  },
+  "benchmark_fixture": {
+    "devices": 1,
+    "elapsed_ms": 1.145,
+    "peak_python_bytes": 16124
+  },
+  "limitations": [
+    "Windows CI for 0.69 not yet executed",
+    "No physical GPU validation",
+    "Windows AMD/Intel and Linux Intel unsupported",
+    "NVIDIA query optional and mocked in tests",
+    "Android unchanged"
+  ]
+}
