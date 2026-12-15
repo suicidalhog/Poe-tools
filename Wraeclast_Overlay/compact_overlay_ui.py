@@ -1,5 +1,6 @@
 """External compact companion; uses the existing App, never controls gameplay."""
-import importlib.util,json,subprocess,sys,threading,time
+import importlib.util,json,subprocess,sys,threading,time,logging
+import window_safety
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk,messagebox
@@ -46,6 +47,8 @@ def close_web(app):
         threading.Thread(target=reap,daemon=True).start()
 
 def open_web(app):
+    if getattr(app,'safe_window',False):
+        app.status.set('Janela segura: renderizador Web desativado nesta sessão.');return open_compact(app)
     if importlib.util.find_spec('webview') is None:
         app.status.set('WebView opcional ausente; usando overlay nativo. Consulte a documentação.')
         return open_compact(app)
@@ -76,9 +79,12 @@ def open_web(app):
 def open_compact(app):
     old=getattr(app,'compact_window',None)
     if old is not None and old.winfo_exists():old.deiconify();old.lift();return old
-    w=tk.Toplevel(app.r);app.compact_window=w;w.title('Wraeclast | Overlay de consulta');w.geometry('460x555');w.minsize(350,360);w.attributes('-topmost',True)
+    w=tk.Toplevel(app.r);app.compact_window=w;w.title('Wraeclast | Overlay de consulta');w.geometry('460x555');w.minsize(350,360);safe=getattr(app,'safe_window',False);w.attributes('-topmost',window_safety.effective_pin(True,safe));w.window_trace=window_safety.attach(w,'compact')
     head=ttk.Frame(w,padding=6);head.pack(fill='x');ttk.Label(head,text='WRAECLAST / OVERLAY').pack(side='left')
-    pin=tk.BooleanVar(master=w,value=True);ttk.Checkbutton(head,text='Fixar',variable=pin,command=lambda:w.attributes('-topmost',pin.get())).pack(side='right')
+    pin=tk.BooleanVar(master=w,value=not safe)
+    def set_pin():
+        requested=window_safety.effective_pin(pin.get(),safe);w.attributes('-topmost',requested);logging.info('Janela compact: fixação solicitada=%s',requested)
+    ttk.Checkbutton(head,text='Fixar',variable=pin,command=set_pin,state='disabled' if safe else 'normal').pack(side='right')
     ttk.Label(w,text='Janela externa • atualiza o perfil ativo • sem comandos ao jogo',wraplength=400,padding=6).pack(fill='x')
     nb=ttk.Notebook(w);nb.pack(fill='both',expand=True,padx=6)
     def pane(title):
@@ -148,8 +154,8 @@ def open_compact(app):
     def cleanup(event):
         if event.widget is w and timer[0] is not None:
             w.after_cancel(timer[0]);timer[0]=None
-    w.bind('<Destroy>',cleanup)
-    w.bind('<Map>',lambda e:refresh(True) if e.widget is w else None)
+    w.bind('<Destroy>',cleanup,add='+')
+    w.bind('<Map>',lambda e:refresh(True) if e.widget is w else None,add='+')
     app.buttons(w,[('Roleta',lambda:open_roulette(app)),('Build',lambda:app.go('intel')),('Leveling',lambda:app.go('leveling')),('Equip. por nível',lambda:open_loadout(app))])
     app.buttons(w,[('Ler item copiado',read_item),('Reavaliar',recheck),('Loot Inspector',loot)])
     app.buttons(w,[('Craft por objetivo',lambda:open_target(app)),('Craft',lambda:app.go('craft')),('Mercado',lambda:app.go('market'))])

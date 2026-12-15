@@ -5,6 +5,7 @@ import platform_support
 import os, json, time, webbrowser, subprocess, threading, queue, shutil, sys, hashlib, tempfile, logging, traceback
 import storage, economy, intelligence as bi
 import performance as perf
+import window_safety
 from task_gate import TaskGate
 from performance_ui import open_preferences, apply_appearance
 import brain_bridge
@@ -30,8 +31,11 @@ BG='#14171c'; PANEL='#20252d'; FG='#e6e0d6'; GOLD='#d7b675'
 LINKS={'PoE2 MultiTool':'https://poe2mt.com/','PoE2Brain':'https://github.com/lifan-builds/poe2brain','PoE2Brain Windows':'https://github.com/lifan-builds/poe2brain/blob/main/docs/zh/QUICKSTART_WINDOWS.md','Guia do Exilado':'https://github.com/zahduk/guia-do-exilado/releases','PoE Lurker':'https://github.com/C1rdec/Poe-Lurker','PoEconomics':'https://poeconomics.com/','Exile Compare':'https://exilecompare.com/','Craft of Exile':'https://www.craftofexile.com/','PoE 2 campanha':'https://domistae.github.io/poe2-leveling/','PoE 1 wiki':'https://www.poewiki.net/','FilterBlade':'https://www.filterblade.xyz/','PoEDB':'https://poedb.tw/','PoE2DB':'https://poe2db.tw/','GGG regras':'https://www.pathofexile.com/developer/docs'}
 DEFAULT_TASKS=['Conferir rota e recompensas permanentes no guia da versão','Conferir pontos passivos e ascendência','Atualizar arma ou fonte principal de dano','Revisar resistências e vida/ES','Conferir gemas e suportes','Revisar equipamentos antes do endgame']
 class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
-    def __init__(self,root):
-        self.r=root; root.title('Wraeclast Overlay 0.66-dev | Desktop Windows / Linux'); root.geometry('1050x720'); root.minsize(660,440); root.configure(bg=BG); root.attributes('-topmost',True)
+    def __init__(self,root,safe_window=False):
+        self.safe_window=bool(safe_window)
+        self.r=root; root.title('Wraeclast Overlay 0.68-dev | Desktop Windows / Linux'); root.geometry('1050x720'); root.minsize(660,440); root.configure(bg=BG)
+        self.window_trace=window_safety.attach(root,'main')
+        logging.info('Inicialização desktop 0.68-dev: sistema=%s sessão=%s Tk=%s janela_segura=%s',sys.platform,platform_support.desktop_info()['session'],tk.TkVersion,self.safe_window)
         signature=storage.file_signature(CONFIG);self.db,self.storage_warning=storage.load(CONFIG);
         if signature!=storage.file_signature(CONFIG):self.storage_warning="Arquivo de perfis mudou durante a leitura; reinicie após revisão."
         self.writer=None
@@ -44,7 +48,7 @@ class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
         s=ttk.Style(); s.theme_use('clam'); s.configure('.',background=BG,foreground=FG,fieldbackground=PANEL,font=('Segoe UI',10)); s.configure('TButton',background=PANEL,foreground=FG,padding=6); s.map('TButton',background=[('active','#38414a')]); s.configure('TNotebook',background=BG,borderwidth=0); s.configure('TNotebook.Tab',padding=(9,6)); s.map('TNotebook.Tab',background=[('selected','#594829')],foreground=[('selected','#fff2d4')]); s.configure('TEntry',fieldbackground=PANEL,foreground=FG); s.configure('TCombobox',fieldbackground=PANEL,foreground=FG); s.map('TCombobox',fieldbackground=[('readonly',PANEL)],foreground=[('readonly',FG)]); s.configure('Treeview',background=PANEL,fieldbackground=PANEL,foreground=FG); s.configure('Treeview.Heading',background=BG,foreground=GOLD)
         head=ttk.Frame(root,padding=10); head.pack(fill='x'); tk.Label(head,text='W R A E C L A S T   /   OVERLAY',bg=BG,fg=GOLD,font=('Segoe UI',17,'bold')).pack(anchor='w')
         row=ttk.Frame(head); row.pack(fill='x',pady=6); self.game=tk.StringVar(value=self.db.get('game','PoE 2')); self.league=tk.StringVar(value=self.db.get('league','Standard')); self.char=tk.StringVar(value=self.db.get('char','Principal'))
-        self.gamebox=ttk.Combobox(row,textvariable=self.game,values=['PoE 1','PoE 2'],state='readonly',width=8); self.gamebox.pack(side='left'); self.leaguebox=ttk.Combobox(row,textvariable=self.league,values=['Standard','Hardcore','SSF Standard','SSF Hardcore'],width=19); self.leaguebox.pack(side='left',padx=4); ttk.Entry(row,textvariable=self.char,width=15).pack(side='left'); ttk.Button(row,text='Aplicar perfil',command=self.switch).pack(side='left',padx=4); ttk.Button(row,text='Ocultar',command=self.toggle).pack(side='right'); self.pin=tk.BooleanVar(value=self.preferences['pin']); ttk.Checkbutton(row,text='Fixar',variable=self.pin,command=self.set_pin).pack(side='right')
+        self.gamebox=ttk.Combobox(row,textvariable=self.game,values=['PoE 1','PoE 2'],state='readonly',width=8); self.gamebox.pack(side='left'); self.leaguebox=ttk.Combobox(row,textvariable=self.league,values=['Standard','Hardcore','SSF Standard','SSF Hardcore'],width=19); self.leaguebox.pack(side='left',padx=4); ttk.Entry(row,textvariable=self.char,width=15).pack(side='left'); ttk.Button(row,text='Aplicar perfil',command=self.switch).pack(side='left',padx=4); ttk.Button(row,text='Ocultar',command=self.toggle).pack(side='right'); self.pin=tk.BooleanVar(value=window_safety.effective_pin(self.preferences['pin'],self.safe_window)); self.pin_button=ttk.Checkbutton(row,text='Fixar',variable=self.pin,command=self.set_pin); self.pin_button.pack(side='right'); self.pin_button.configure(state='disabled' if self.safe_window else 'normal')
         self.status=tk.StringVar(value='Pronto • copie itens manualmente com Ctrl+C'); ttk.Label(root,textvariable=self.status,wraplength=810,padding=(12,3)).pack(side='bottom',fill='x')
         self.nb=ttk.Notebook(root); self.nb.pack(fill='both',expand=True,padx=10,pady=5); self.tabs={}
         for key,title in [('home','Painel'),('intel','Build Intel'),('items','Itens / PoB'),('campaign','Campanha'),('craft','Craft'),('trade','Trade'),('regex','Regex'),('notes','Notas'),('brain','Integrações'),('market','Economia'),('farm','Farm'),('qol','Smart QoL'),('leveling','Leveling'),('atlas','Atlas'),('mapinspect','Map Inspector'),('datahub','Data Hub'),('companion','Companion'),('diag','Diagnóstico')]:
@@ -70,9 +74,13 @@ class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
         # Programmatic replacement is a new report/context, not user typing.
         t.edit_reset();self._text_updates+=1
     def set_pin(self):
+        if self.safe_window:
+            self.pin.set(False); return
+        logging.info('Janela main: fixação solicitada=%s',self.pin.get())
         self.preferences={**self.preferences,'pin':self.pin.get()};self.db['appearance']=self.preferences
         self.r.attributes('-topmost',self.pin.get());self.save()
     def apply_preferences(self,values):
+        if self.safe_window:values={**values,'pin':self.preferences['pin']}
         self.preferences=perf.preferences(values);self.policy=perf.GAMING_POLICY if self.gaming.get() else perf.policy(self.preferences);self.db['appearance']=self.preferences
         apply_appearance(self);self.schedule_poll();self.schedule_autosave();self.tick();return self.save()
     def set_gaming(self):
@@ -370,7 +378,7 @@ class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
         q=self.market_filter.get().casefold();rows=[(n,p,v) for n,p,v in self.market_rows if q in str(n).casefold()];self.put(self.marketout,'Nome | Preço (moeda de referência) | Volume\n'+'\n'.join(f'{n} | {p:.5g} | {v if v is not None else "—"}' for n,p,v in rows[:500]))
     def make_diag(self):
         f=self.tabs['diag'];self.label(f,'Ferramentas de recuperação. Não apaga arquivos do jogo nem altera o Windows.');self.buttons(f,[('Diagnóstico',self.show_diag),('Medir recursos',lambda:action('resource_monitor_ui','open_monitor')(self,DATA)),('Backup manual',self.export_backup),('Abrir pasta de dados',self.open_data),('Recuperar perfis',self.recover_db)]);self.buttons(f,[('Frametime CSV',lambda:action('frametime_ui','open_analyzer')(self))]);self.diagout=self.text(f,12)
-    def show_diag(self):self.put(self.diagout,f'Python: {sys.version}\nTk: {tk.TkVersion}\nSistema: {sys.platform} / {platform_support.desktop_info()["session"]}\nDados: {DATA}\nPerfis: {len(self.db["profiles"])}\nuv: {shutil.which("uv") or "não instalado"}\nAtalho de mostrar: {getattr(self,"hotok",False)}\nArmazenamento: {self.storage_warning or "normal"}\nLog: {DATA / "overlay.log"}\nModo: {self.preferences["mode"]} | Gaming: {self.gaming.get()}\nWorkers: {self.workers.snapshot()}\nConsultas da fila: {self._poll_count}\nGravações nesta sessão: {self.writer.writes if self.writer else 0}\nGravações evitadas: {self.writer.skips if self.writer else 0}\nSubstituições de texto: {self._text_updates}')
+    def show_diag(self):self.put(self.diagout,f'Python: {sys.version}\nTk: {tk.TkVersion}\nSistema: {sys.platform} / {platform_support.desktop_info()["session"]}\nDados: {DATA}\nPerfis: {len(self.db["profiles"])}\nuv: {shutil.which("uv") or "não instalado"}\nAtalho de mostrar: {getattr(self,"hotok",False)}\nArmazenamento: {self.storage_warning or "normal"}\nLog: {DATA / "overlay.log"}\nModo: {self.preferences["mode"]} | Gaming: {self.gaming.get()} | Janela segura: {self.safe_window}\nWorkers: {self.workers.snapshot()}\nConsultas da fila: {self._poll_count}\nGravações nesta sessão: {self.writer.writes if self.writer else 0}\nGravações evitadas: {self.writer.skips if self.writer else 0}\nSubstituições de texto: {self._text_updates}')
     def open_data(self):
         try:
             if not platform_support.open_folder(DATA):self.status.set('Não foi possível abrir a pasta; confira o caminho no diagnóstico.')
@@ -390,7 +398,7 @@ class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
     def autosave(self):
         self._autosave_id=None;self.save();self.schedule_autosave()
     def toggle(self):
-        if self.r.state()=='withdrawn':self.r.deiconify();self.r.lift()
+        if self.r.state() in ('withdrawn','iconic'):self.r.deiconify();self.r.lift()
         elif os.name=='nt' and getattr(self,'hotok',False):self.r.withdraw()
         else:self.r.iconify()
     def hotkeys(self):
@@ -437,12 +445,13 @@ class App(IntelligenceUI, QoLUI, ProgressUI, CompanionUI):
         if self.job:self.cancel_brain()
         close_web(self);self.stop.set();self.r.destroy()
 if __name__=='__main__':
-    root=tk.Tk()
+    try: root=tk.Tk()
+    except Exception:logging.exception('Falha ao iniciar Tk');raise
     try: lock=storage.Instance(DATA/'instance.lock')
     except RuntimeError as e:messagebox.showerror('Wraeclast Overlay',str(e));root.destroy();sys.exit(1)
     app=None
     try:
-        app=App(root)
+        app=App(root,safe_window="--safe-window" in sys.argv)
         if "--overlay-web" in sys.argv:open_web(app)
         elif "--overlay" in sys.argv:open_compact(app)
         root.mainloop()

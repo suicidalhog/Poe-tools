@@ -1,8 +1,8 @@
-# Wraeclast Overlay v0.66-dev
+# Wraeclast Overlay v0.68-dev
 Assistente externo para Path of Exile 1/2. Versão de desenvolvimento, não v1.0. Não controla o jogo.
 
-## Novo na v0.66-dev
-Análise offline de frametime CSV, por processo/swapchain, via interface nativa e CLI; percentis, 1% low e orçamento por FPS. [Guia](Documentacao/43_FRAMETIME_066.md). Cache de buscas anterior preservado. Código desktop Windows/Linux; laboratório Android preservado no repositório, fora desta rodada.
+## Novo na v0.68-dev
+Performance Advisor: comparação de duas capturas offline em Diagnóstico → Frametime CSV → Comparar 2 CSVs. [Guia](Documentacao/45_PERFORMANCE_COMPARE_068.md). Modo de janela segura, log de visibilidade e correção de assinatura de CSV para Windows. [Guia](Documentacao/44_WINDOW_SAFETY_067.md). Frametime e cache anteriores preservados. Código desktop Windows/Linux; laboratório Android preservado no repositório, fora desta rodada.
 
 ## Linux — começo rápido
 Python 3.11+, Tkinter e SQLite. Sem dependências pip obrigatórias. Use uma sessão X11/XWayland, como usuário normal.

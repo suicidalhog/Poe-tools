@@ -33,7 +33,7 @@ def main():
         subprocess.run(['gh','auth','status','--hostname','github.com'],check=True)
         subprocess.run(['git','init','-b','main'],cwd=dest,check=True)
         subprocess.run(['git','add','--all'],cwd=dest,check=True)
-        subprocess.run(['git','commit','-m','Wraeclast v0.65-dev Linux handoff'],cwd=dest,check=True)
+        subprocess.run(['git','commit','-m','Wraeclast v0.68-dev Linux handoff'],cwd=dest,check=True)
         subprocess.run(['gh','repo','create',args.repo,'--public' if args.public else '--private','--source',str(dest),'--remote','origin','--push'],cwd=dest,check=True)
         subprocess.run(['gh','repo','view',args.repo,'--json','url','--jq','.url'],check=True)
 if __name__=='__main__':main()

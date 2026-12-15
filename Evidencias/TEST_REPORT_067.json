@@ -1,0 +1,35 @@
+{
+  "version": "0.67-dev",
+  "prior_ci": {
+    "version": "0.66-dev",
+    "jobs_passed": 5,
+    "jobs_failed": 1,
+    "runs": [
+      49419082600,
+      49419082607
+    ],
+    "failure": "Windows Python 3.13: frametime mixed stat signatures; 2 failures and 1 error"
+  },
+  "local": {
+    "unit_passed": 911,
+    "new_tests": 5,
+    "native_smokes": [
+      "smoke_038_overlay_ui.py",
+      "smoke_039_overlay_item_ui.py",
+      "smoke_060_performance_ui.py",
+      "smoke_066_frametime_ui.py",
+      "smoke_067_safe_window_ui.py"
+    ],
+    "backend_fixture": "passed",
+    "linux_headless_preflight": "passed",
+    "linux_log_path": "passed",
+    "updater_066": "dry-run, pre/post tests in isolated copy, recheck zero",
+    "updater_073": "dry-run only",
+    "gates_preserved": true
+  },
+  "limitations": [
+    "No physical KDE/Wayland test; mitigation only",
+    "No gameplay, live prices or real PresentMon capture certification",
+    "No Android changes"
+  ]
+}

@@ -1,4 +1,5 @@
-import tempfile, unittest, math, csv
+import tempfile, unittest, math, csv, os
+from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch
 import frametime as ft
@@ -47,3 +48,19 @@ class FrameTests(unittest.TestCase):
             with self.subTest(target=target),self.assertRaises(ValueError):self.load('frametime_ms\n10\n',metric='generic',target=target)
     def test_budget_strict(self):
         r=self.load('frametime_ms\n20\n40\n41\n',metric='generic',target=50)['streams'][0];self.assertEqual(r['over_budget'],2);self.assertEqual(r['over_double_budget'],1)
+
+    def test_descriptor_ids_differ_from_path_ids(self):
+        original=os.fstat
+        def different(fd):
+            r=original(fd)
+            return SimpleNamespace(st_dev=r.st_dev+100,st_ino=r.st_ino+100,st_size=r.st_size,st_mtime_ns=r.st_mtime_ns,st_ctime_ns=r.st_ctime_ns,st_mode=r.st_mode)
+        with patch.object(ft.os,'fstat',side_effect=different):
+            self.assertEqual(self.load('frametime_ms\n10\n',metric='generic')['streams'][0]['valid'],1)
+    @unittest.skipIf(os.name=='nt','POSIX permits replacement of open files')
+    def test_replaced_path(self):
+        self.p.write_text('frametime_ms\n10\n',encoding='utf-8'); other=self.p.with_name('other.csv');other.write_text('frametime_ms\n20\n',encoding='utf-8');calls=[0]
+        def replace():
+            calls[0]+=1
+            if calls[0]==2:other.replace(self.p)
+            return False
+        with self.assertRaisesRegex(ValueError,'mudou'):ft.analyze(self.p,metric='generic',cancel=replace)

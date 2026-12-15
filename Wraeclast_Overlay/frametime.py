@@ -34,7 +34,11 @@ def analyze(path, metric='present', target=60, application='', cancel=None):
         raise ValueError('Arquivo regular de até 32 MiB necessário.')
     streams = {}; skipped = 0; rows = 0; consumed = 0
     with path.open('rb') as f:
-        if signature(os.fstat(f.fileno())) != signature(initial):
+        # Windows can return different device/inode identifiers for stat(path)
+        # and fstat(fd). Compare each API against its own baseline.
+        opened = os.fstat(f.fileno())
+        if (not stat.S_ISREG(opened.st_mode) or opened.st_size != initial.st_size
+                or signature(path.stat()) != signature(initial)):
             raise ValueError('Arquivo mudou antes da leitura.')
         def records():
             nonlocal consumed
@@ -83,8 +87,13 @@ def analyze(path, metric='present', target=60, application='', cancel=None):
             if not math.isfinite(value) or value < 0.000001 or value > 600_000:
                 bad[0] += 1; continue
             values.append(value)
-        if signature(os.fstat(f.fileno())) != signature(initial) or signature(path.stat()) != signature(initial):
+        if signature(os.fstat(f.fileno())) != signature(opened) or signature(path.stat()) != signature(initial):
             raise ValueError('Arquivo mudou durante a leitura; use uma captura encerrada.')
+        # Reopen the named file and compare two descriptor-based signatures.
+        # This detects a replaced path without comparing incompatible stat APIs.
+        with path.open('rb') as check:
+            if signature(os.fstat(check.fileno())) != signature(opened) or signature(path.stat()) != signature(initial):
+                raise ValueError('Arquivo mudou durante a leitura; use uma captura encerrada.')
     results = []
     for key, (values, bad) in streams.items():
         if cancel is not None and cancel(): raise ValueError('Análise cancelada.')

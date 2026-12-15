@@ -1,4 +1,4 @@
-"""Consolidated 0.7.3 through 0.66-dev updater. No profile or cache changes."""
+"""Consolidated 0.7.3 through 0.68-dev updater. No profile or cache changes."""
 import argparse, datetime, hashlib, json, os, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -38,7 +38,7 @@ def main():
     for n,v in old.items():
         path=dest/n;actual=path.read_bytes() if path.is_file() else None
         if actual!=v:raise SystemExit('Arquivo alterado durante a verificação: '+n+'; feche Codex/overlay e tente novamente.')
-    backup=dest.parent/('Wraeclast_backup_066_'+datetime.datetime.now().strftime('%Y%m%d_%H%M%S_%f'));backup.mkdir()
+    backup=dest.parent/('Wraeclast_backup_067_'+datetime.datetime.now().strftime('%Y%m%d_%H%M%S_%f'));backup.mkdir()
     for n,v in old.items():
         if v is not None:(backup/n).write_bytes(v)
     (backup/'manifest.json').write_text(json.dumps({n:digest(v) if v is not None else None for n,v in old.items()},indent=2),encoding='utf-8')
@@ -53,6 +53,6 @@ def main():
             if v is None:(dest/n).unlink(missing_ok=True)
             else:atomic(dest/n,v)
         print('Rollback realizado.',flush=True);raise
-    print('Patch consolidado 0.66-dev instalado e testes aprovados.',flush=True)
+    print('Patch consolidado 0.68-dev instalado e testes aprovados.',flush=True)
 
 if __name__=='__main__':main()

@@ -1,2 +1,2 @@
-# Verificação 0.66-dev
-906 testes unitários, 3 smokes nativos direcionados e backend fixture aprovados. Atualizador: dry-run 0.7.3; aplicação de 0.65 completa, 893 testes antes e 906 depois, recheck zero alterações. Sete gates preservados. Benchmark sintético no relatório; CI da v0.65 aprovado, v0.66 ainda não certificada.
+# Verificação 0.68-dev
+919 testes locais aprovados; comparação e janela segura nos smokes nativos; backend fixture e preflight Linux aprovados. Atualizador 0.67 dry-run aprovado (5 arquivos; instalação não executada). Sete gates preservados. CI Windows 3.13 da v0.66 requer nova execução com a correção 0.67 incluída. Nenhuma medição física de gameplay.

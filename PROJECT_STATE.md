@@ -1,3 +1,11 @@
+# Wraeclast 0.68-dev — Desktop
+
+Performance Advisor offline: compara duas capturas de um fluxo válido, mesmo executável/métrica/alvo; variações relativas de FPS, P50/P95/P99, 1% low e diferenças em pontos percentuais acima do orçamento. Avisos de amostra curta, inválidos e contagens díspares. Worker compartilhado, cancelável, sem coleta em background. 919 testes locais. Correção 0.67 ainda não publicada no início da rodada; CI Windows 3.13 deve validar ambas. Android preservado; sete gates abertos.
+
+# Wraeclast 0.67-dev — Desktop
+
+Correção de portabilidade do frametime: assinaturas de caminho e descritor comparadas separadamente, reabertura para verificar identidade pelo mesmo método. CI v0.66: 5/6 jobs passaram; Windows Python 3.13 falhou com falso positivo de arquivo alterado. Modo --safe-window desliga topmost no painel/compacto, impede WebView, preserva preferência de pin; log de eventos Map/Unmap/Destroy deduplicado e limitado a 40 por janela, sem polling. --logs informa caminho efetivo. 911 testes locais, cinco smokes e backend aprovados. KDE/Wayland físico e sete gates ainda pendentes. Android inalterado.
+
 # Wraeclast 0.66-dev — Desktop
 
 Importação offline de CSV PresentMon ou contrato genérico por frame, limites 32 MiB / 500 mil linhas / 16 fluxos, métricas separadas por processo e swapchain, orçamento de FPS, percentis exatos e 1% low definido. Worker compartilhado, cancelamento e polling somente ativo. 13 testes novos; smoke nativo 066. CI 0.65: seis jobs aprovados. Captura física, GPU/VRAM e sete gates permanecem pendentes; Android preservado.

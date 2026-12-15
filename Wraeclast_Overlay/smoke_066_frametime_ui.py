@@ -20,6 +20,11 @@ with tempfile.TemporaryDirectory() as d:
     end=time.monotonic()+5
     while 'FPS por intervalos' not in out.get('1.0','end') and time.monotonic()<end:r.update();time.sleep(.02)
     text=out.get('1.0','end');assert '66.67' in text and 'P50/P95/P99' in text and 'Não mede GPU' in text,text
+    second=Path(d)/'after.csv';second.write_text('Application,ProcessID,SwapChainAddress,MsBetweenPresents\na,2,0x2,5\na,2,0x2,10\n',encoding='utf-8')
+    with patch.object(ui.filedialog,'askopenfilename',side_effect=[str(p),str(second)]):find(w,ttk.Button,'Comparar 2 CSVs').invoke()
+    end=time.monotonic()+5
+    while 'Comparação antes' not in out.get('1.0','end') and time.monotonic()<end:r.update();time.sleep(.02)
+    text=out.get('1.0','end');assert '+100.00%' in text and 'não provam causalidade' in text,text
     w.destroy();r.update();assert app.frametime_window is None and app.workers.available()
     app.stop.set();r.destroy();logging.shutdown()
 print('Frametime offline import and native dialog passed')

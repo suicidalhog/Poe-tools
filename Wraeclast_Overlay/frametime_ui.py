@@ -5,6 +5,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk, filedialog
 import frametime as ft
+import performance_compare as pc
 from demand_poll import DemandPoll
 
 
@@ -27,29 +28,34 @@ def open_analyzer(app):
         nonlocal busy
         try: ok,value=q.get_nowait()
         except queue.Empty:return
-        busy=False;button.configure(state='normal');stop.configure(state='disabled');write('Análise cancelada.' if cancel.is_set() else value)
+        busy=False;button.configure(state='normal');compare_button.configure(state='normal');stop.configure(state='disabled');write('Análise cancelada.' if cancel.is_set() else value)
     timer=DemandPoll(w,poll,lambda:busy,200)
-    def start():
+    def start(compare=False):
         nonlocal busy
         if busy:return
-        path=filedialog.askopenfilename(parent=w,filetypes=[('CSV','*.csv'),('Todos','*')]);
+        path=filedialog.askopenfilename(parent=w,title='Captura ANTES' if compare else 'Captura CSV',filetypes=[('CSV','*.csv'),('Todos','*')]);
         if not path:return
+        other=None
+        if compare:
+            other=filedialog.askopenfilename(parent=w,title='Captura DEPOIS (mesma cena e métrica)',filetypes=[('CSV','*.csv'),('Todos','*')])
+            if not other:return
         try: fps=float(target.get());app.workers.require()
         except ValueError as e:write(str(e));return
         kind=metric.get();name=application.get().strip();cancel.clear()
         def worker():
-            try: value=ft.report(ft.analyze(path,kind,fps,name,cancel.is_set))
+            try: value=pc.report(pc.analyze_pair(path,other,kind,fps,name,cancel.is_set)) if compare else ft.report(ft.analyze(path,kind,fps,name,cancel.is_set))
             except (OSError,ValueError,csv.Error) as e:value='Análise recusada: '+str(e)
             except Exception as e:value='Falha na análise: '+type(e).__name__
             q.put((True,value))
         try: app.workers.start('Frametime CSV',worker)
         except (ValueError,RuntimeError) as e:write(str(e));return
-        busy=True;button.configure(state='disabled');stop.configure(state='normal');write('Analisando…');timer.start()
+        busy=True;button.configure(state='disabled');compare_button.configure(state='disabled');stop.configure(state='normal');write('Analisando…');timer.start()
     def destroy(e):
         if e.widget is w:
             cancel.set();timer.close()
             if getattr(app,'frametime_window',None) is w:app.frametime_window=None
     w.bind('<Destroy>',destroy,add='+')
     button=ttk.Button(f,text='Importar CSV',command=start);button.pack(side='left')
+    compare_button=ttk.Button(f,text='Comparar 2 CSVs',command=lambda:start(True));compare_button.pack(side='left',padx=4)
     stop=ttk.Button(f,text='Cancelar',command=cancel.set,state='disabled');stop.pack(side='left',padx=4)
     ttk.Button(f,text='Fechar',command=w.destroy).pack(side='right');write('Pronto. Nenhuma coleta em andamento.');return w

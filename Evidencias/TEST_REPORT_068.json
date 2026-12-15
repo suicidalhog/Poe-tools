@@ -1,0 +1,5 @@
+{
+  "version":"0.68-dev",
+  "local":{"unit_passed":919,"new_tests":8,"native_smokes":["smoke_066_frametime_ui.py","smoke_067_safe_window_ui.py"],"backend_fixture":"passed","linux_headless_preflight":"passed","updater_067":"dry-run passed; installation not run","release_gates_preserved":true},
+  "limitations":["Windows CI pending","KDE/Wayland physical test pending","No real gameplay or GPU/VRAM measurement","Android unchanged"]
+}
