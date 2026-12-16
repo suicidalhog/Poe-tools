@@ -5,8 +5,113 @@
   "local_python": "3.12.16",
   "local_gui": "not_run_no_virtual_display",
   "new_ci_smoke": "smoke_073_catalog_audit_ui.py",
-  "public_probe": "pending",
+  "public_probe": "completed_not_certification",
   "gates_open": 7,
   "certified_stable": false,
-  "note": "Synthetic unit fixtures; no external engine, physical game or real recipe certified."
+  "note": "Synthetic unit fixtures; no external engine, physical game or real recipe certified.",
+  "ci_commit": "62ece6d829fbeaa47a92aa91eb5ee89fe4c1b249",
+  "ci_jobs_passed": 9,
+  "ci_runs": {
+    "offline": 49776151393,
+    "native": 49776151355,
+    "package": 49776151376,
+    "public_probe": 49776151298
+  },
+  "new_ci_smoke_status": {
+    "windows": "passed",
+    "linux": "passed"
+  },
+  "public_artifact": {
+    "id": 16987172855,
+    "sha256": "84202562ed3a31cfdb38b8ca72b0ba064313e40580a896c4d3ef8bfb86bcc7f1"
+  },
+  "catalog_counts": {
+    "PoE 1": {
+      "bases": 5670,
+      "mods": 41336,
+      "tree": 3462
+    },
+    "PoE 2": {
+      "bases": 5921,
+      "mods": 18697,
+      "tree": 5593
+    }
+  },
+  "audit_results": {
+    "poe1": {
+      "class_sampled": 11,
+      "flag_profile": {
+        "true": 463,
+        "false": 40873,
+        "missing": 0,
+        "not_boolean": 0
+      },
+      "scenario_counts": {
+        "ordinary_pool_compatible": 11,
+        "blocked": 0,
+        "blocked_state": 0,
+        "empty": 0
+      },
+      "catalogs": {
+        "bases": {
+          "url": "https://repoe-fork.github.io/base_items.min.json",
+          "count": 5670,
+          "fetched": 1797417219.8307903,
+          "stale": false,
+          "patch": "não confirmado",
+          "sha256": "c3fd16668448b0cce08787a316864631bb94c9f09e2a0449434bd3106379e6be"
+        },
+        "mods": {
+          "url": "https://repoe-fork.github.io/mods.min.json",
+          "count": 41336,
+          "fetched": 1797417221.5596893,
+          "stale": false,
+          "patch": "não confirmado",
+          "sha256": "1dc8bba73fbcafb216e2692575d1748511dc696babf4be08bfae9fee3b2c70f7"
+        }
+      }
+    },
+    "poe2": {
+      "class_sampled": 20,
+      "flag_profile": {
+        "true": 0,
+        "false": 0,
+        "missing": 18697,
+        "not_boolean": 0
+      },
+      "scenario_counts": {
+        "ordinary_pool_compatible": 0,
+        "blocked": 20,
+        "blocked_state": 0,
+        "empty": 0
+      },
+      "catalogs": {
+        "bases": {
+          "url": "https://repoe-fork.github.io/poe2/base_items.min.json",
+          "count": 5921,
+          "fetched": 1797417223.6283925,
+          "stale": false,
+          "patch": "não confirmado",
+          "sha256": "9b0be9ca3b2037daa88952045b1be5fb128ea9f125ba2456090705072fa1f5ae"
+        },
+        "mods": {
+          "url": "https://repoe-fork.github.io/poe2/mods.min.json",
+          "count": 18697,
+          "fetched": 1797417224.1847444,
+          "stale": false,
+          "patch": "não confirmado",
+          "sha256": "d5867c481383b3025aafdcea7eb2403192e40c96d4d94768f0e08bae385c1d04"
+        }
+      }
+    }
+  },
+  "poe2_error": "Flag essence ausente ou inválida em afixo elegível: Strength1",
+  "exporter_source": {
+    "commit": "9f06312c164d3705c9f0b5a648d7344f1f8fa13f",
+    "poe1_parser": "RePoE/parser/modules/mods.py",
+    "poe2_parser": "RePoE/parser/poe2/mods.py",
+    "model": "RePoE/model/mods.py",
+    "serializer": "RePoE/parser/util.py",
+    "finding": "PoE1 sets the flag, PoE2 omits it, model defaults to None, compact serialization excludes unset and None. No proof that missing means false."
+  }
 }

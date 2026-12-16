@@ -34,4 +34,18 @@ python -B diagnostico_crafting.py --game "PoE 2" --audit --base "ID EXATO" --ilv
 
 Public catalog probe gera `poe1_audit.json` e `poe2_audit.json` do mesmo cache previamente consultado, sem requisições extras. O sucesso da tarefa confirma que gerou o diagnóstico, não certifica catálogo/patch. O smoke 073 verifica na UI real (Tk, fixture) a recusa estrita de cálculo e a auditoria assíncrona separada.
 
-Próximo trabalho: qualificar a fonte real e seu formato por jogo/patch, validar a semântica da flag no exportador PoE2, comparar pesos e resultados contra motor real; somente então aceitar adaptador específico por origem e versão. O gate catalog_real permanece bloqueado.
+## Evidência real — 16/12/2026
+
+Consulta [49776151298](https://github.com/suicidalhog/Poe-tools/actions/runs/49776151298), [artefato 16987172855](https://github.com/suicidalhog/Poe-tools/actions/runs/49776151298/artifacts/16987172855), do commit 62ece6d. Seis catálogos recebidos. PoE1: 5.670 bases, 41.336 afixos, 3.462 nós; 11 de 11 classes amostradas compatíveis, 40.873 flags falsas, 463 verdadeiras, nenhuma ausente. PoE2: 5.921 bases, 18.697 afixos, 5.593 nós; **20 de 20 classes amostradas bloqueadas e todos os 18.697 registros sem a flag**. O cenário de anel PoE2 apresentou 199 candidatos de peso positivo com flag desconhecida; nenhuma probabilidade confiável emitida. Os hashes dos catálogos e as contagens completas estão no TEST_REPORT_073.json e no artefato.
+
+### Origem da incompatibilidade
+
+Foi lido o código público do exportador em revisão fixa 9f06312c164d3705c9f0b5a648d7344f1f8fa13f:
+- [Parser PoE1](https://github.com/repoe-fork/repoe/blob/9f06312c164d3705c9f0b5a648d7344f1f8fa13f/RePoE/parser/modules/mods.py): preenche o booleano a partir da propriedade do dado do jogo.
+- [Parser PoE2](https://github.com/repoe-fork/repoe/blob/9f06312c164d3705c9f0b5a648d7344f1f8fa13f/RePoE/parser/poe2/mods.py): não preenche a propriedade.
+- [Modelo](https://github.com/repoe-fork/repoe/blob/9f06312c164d3705c9f0b5a648d7344f1f8fa13f/RePoE/model/mods.py): permite None por padrão.
+- [Serializador](https://github.com/repoe-fork/repoe/blob/9f06312c164d3705c9f0b5a648d7344f1f8fa13f/RePoE/parser/util.py): a versão compacta exclui valores não definidos e nulos.
+
+Isso explica a ausência observada, não prova como as essências de PoE2 interagem com o peso de geração. Não foi estabelecido vínculo de versão entre o exportador inspecionado e o snapshot móvel recebido. Não há justificativa para converter todos os valores ausentes em false.
+
+Próximo trabalho: buscar fonte alternativa por patch com semântica demonstrada de elegibilidade ordinária, comparar pesos e resultados contra motor real; somente então introduzir adaptador específico por origem e versão. O gate catalog_real permanece bloqueado.
