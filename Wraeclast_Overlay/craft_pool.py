@@ -83,35 +83,85 @@ def validate_state(bases,mods,base_name,ilvl,existing):
     return tags,blocked,counts
 
 
-def pool(bases,mods,base_name,ilvl,existing,side='both',min_level=0):
+def _context(bases,mods,base_name,ilvl,existing,side,min_level):
     if type(min_level) is not int or type(ilvl) is not int or not 0<=min_level<=ilvl: raise ValueError('Piso de nível inválido')
     if side not in ('both','prefix','suffix'): raise ValueError('Lado inválido')
     tags,blocked,counts=validate_state(bases,mods,base_name,ilvl,existing)
     allowed={x for x,n in counts.items() if n<3 and side in ('both',x)}
     if not allowed: raise NoEligibleAffixes('Nenhum slot livre no lado escolhido')
+    return tags,blocked,allowed
+
+
+def _candidate(k,m,context,ilvl,min_level):
+    """Return a positive-weight candidate before the essence and stats checks."""
+    tags,blocked,allowed=context
+    if not isinstance(m,dict): raise ValueError('Entrada de afixo inválida')
+    if m.get('domain')!='item' or m.get('generation_type') not in allowed: return None
+    level=_level(m)
+    if not min_level<=level<=ilvl or m.get('is_essence_only') is True: return None
+    w=_weight(m.get('spawn_weights'),tags,0)
+    if not w: return None
+    g=_groups(m)
+    if set(g)&blocked: return None
+    factor=_weight(m.get('generation_weights'),tags,100)
+    weight=Fraction(w*factor,100)
+    if not weight: return None
+    return level,g,weight
+
+
+def _affix(k,m,candidate):
+    level,g,weight=candidate
+    if m.get('is_essence_only') is not False: raise ValueError('Flag essence ausente ou inválida em afixo elegível: '+k)
+    stats=m.get('stats')
+    if not isinstance(stats,list) or any(not isinstance(x,dict) or not isinstance(x.get('id'),str) or type(x.get('min')) is not int or type(x.get('max')) is not int or x['min']>x['max'] for x in stats):
+        raise ValueError('Stats de afixo inválidos: '+k)
+    return Affix(k,str(m.get('name','')),m['generation_type'],level,tuple(g),weight,tuple((x['id'],x['min'],x['max']) for x in stats))
+
+
+def pool(bases,mods,base_name,ilvl,existing,side='both',min_level=0):
+    context=_context(bases,mods,base_name,ilvl,existing,side,min_level)
     out=[]
     for k,m in mods.items():
-        if not isinstance(m,dict): raise ValueError('Entrada de afixo inválida')
-        if m.get('domain')!='item' or m.get('generation_type') not in allowed: continue
-        level=_level(m)
-        if not min_level<=level<=ilvl or m.get('is_essence_only') is True: continue
-        # A zero-weight entry cannot affect this state's denominator.
-        # Never treat a missing essence flag as false for eligible outcomes.
-        w=_weight(m.get('spawn_weights'),tags,0)
-        if not w: continue
-        g=_groups(m)
-        if set(g)&blocked: continue
-        # Documented first-match percentage multiplier. Do not infer tiers or special currency effects.
-        factor=_weight(m.get('generation_weights'),tags,100)
-        weight=Fraction(w*factor,100)
-        if not weight: continue
-        if m.get('is_essence_only') is not False: raise ValueError('Flag essence ausente ou inválida em afixo elegível: '+k)
-        stats=m.get('stats')
-        if not isinstance(stats,list) or any(not isinstance(x,dict) or not isinstance(x.get('id'),str) or type(x.get('min')) is not int or type(x.get('max')) is not int or x['min']>x['max'] for x in stats):
-            raise ValueError('Stats de afixo inválidos: '+k)
-        out.append(Affix(k,str(m.get('name','')),m['generation_type'],level,tuple(g),weight,tuple((x['id'],x['min'],x['max']) for x in stats)))
+        candidate=_candidate(k,m,context,ilvl,min_level)
+        if candidate is not None:out.append(_affix(k,m,candidate))
     if not out: raise NoEligibleAffixes('Pool vazio ou catálogo incompatível; não há chance calculável')
     return sorted(out,key=lambda a:(a.side,a.name,a.level,a.id))
+
+
+def audit_pool(bases,mods,base_name,ilvl,existing,side='both',sample_limit=12,cancel=None):
+    """Diagnostic only: examine the full denominator, never return odds or repair inputs."""
+    if type(sample_limit) is not int or not 0<=sample_limit<=50:raise ValueError('Limite de amostra inválido')
+    context=_context(bases,mods,base_name,ilvl,existing,side,0)
+    result={'known_eligible':0,'known_weight':Fraction(),'unknown_essence':0,'invalid_rows':0,
+            'unknown_samples':[],'invalid_samples':[],'skipped':0}
+    for k,m in mods.items():
+        if cancel is not None and cancel.is_set():raise ValueError('Auditoria cancelada')
+        try:
+            candidate=_candidate(k,m,context,ilvl,0)
+            if candidate is None:
+                result['skipped']+=1
+                continue
+            if m.get('is_essence_only') is not False:
+                result['unknown_essence']+=1
+                if len(result['unknown_samples'])<sample_limit:
+                    result['unknown_samples'].append({'id':k,'side':m['generation_type'],
+                        'flag':'missing' if 'is_essence_only' not in m else 'not_boolean'})
+                continue
+            row=_affix(k,m,candidate)
+        except (ValueError,TypeError,KeyError) as e:
+            result['invalid_rows']+=1
+            if len(result['invalid_samples'])<sample_limit:
+                result['invalid_samples'].append({'id':k,'reason':str(e)})
+            continue
+        result['known_eligible']+=1
+        result['known_weight']+=row.weight
+    result['known_weight']=str(result['known_weight'])
+    result['unknown_samples_truncated']=result['unknown_essence']>len(result['unknown_samples'])
+    result['invalid_samples_truncated']=result['invalid_rows']>len(result['invalid_samples'])
+    result['status']='blocked' if result['unknown_essence'] or result['invalid_rows'] else (
+        'ordinary_pool_compatible' if result['known_eligible'] else 'empty')
+    result['note']='Peso conhecido é parcial se bloqueado; nenhuma chance calculada. Não certifica o patch ou a mecânica.'
+    return result
 
 
 def odds(rows,targets):

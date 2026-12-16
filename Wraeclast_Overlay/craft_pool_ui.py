@@ -177,9 +177,9 @@ def open_pool(app):
             from craft_recipe_ui import open_recipes
             open_recipes(win,app,game,league,profile,base,it['ilvl'],ids,targets,valid)
         except Exception as e:status.set(str(e))
-    pending=queue.Queue();cancel=threading.Event();working=[False];job_signature=[None]
+    pending=queue.Queue();cancel=threading.Event();working=[False];job_signature=[None];job_kind=[None]
     def brain():
-        if working[0]:status.set('PoE2Brain já em execução.');return
+        if working[0]:status.set('Já existe uma tarefa em execução.');return
         if os.getenv('WRAECLAST_OFFLINE')=='1':status.set('Modo offline: CLI externa não será iniciada.');return
         if game!='PoE 2' or not current():status.set('PoE2Brain somente no perfil PoE 2 atual.');return
         try:exe=bb.discover()
@@ -190,19 +190,48 @@ def open_pool(app):
         if budget is None:return
         try:app.workers.require()
         except ValueError as e:status.set(str(e));return
-        text=raw.get('1.0','end');job_signature[0]=signature();cancel.clear();working[0]=True;status.set('Consultando CLI externa; pode usar rede conforme a configuração do PoE2Brain.')
+        text=raw.get('1.0','end');job_signature[0]=signature();job_kind[0]='brain';cancel.clear();working[0]=True;status.set('Consultando CLI externa; pode usar rede conforme a configuração do PoE2Brain.')
         def worker():
             try:pending.put((True,bb.next_action(exe,text,[t.strip() for t in targets.split(';') if t.strip()],budget,cancel)))
             except Exception as e:pending.put((False,str(e)))
         try:app.workers.start('Craft: CLI',worker);polling.start()
         except Exception as e:working[0]=False;status.set(str(e))
+    def audit():
+        if working[0]:status.set('Já existe uma tarefa em execução.');return
+        try:
+            if not current():raise ValueError('Perfil/catálogo mudou; feche e reabra este painel.')
+            base=vals['base'].get().strip();ilvl=int(vals['level'].get())
+            if not base or not 1<=ilvl<=100:raise ValueError('Informe base/ID e ilvl de 1 a 100.')
+            ids=tuple(x.strip() for x in vals['existing'].get().split(';') if x.strip())
+            side=vals['side'].get();app.workers.require()
+        except ValueError as e:status.set(str(e));return
+        clear();job_signature[0]=signature();job_kind[0]='audit';cancel.clear();working[0]=True
+        status.set('Auditando cache local para o estado informado; nenhum cálculo de chance.')
+        cache=app.hcache
+        def worker():
+            try:
+                from craft_pool import audit_pool
+                data,meta=ci.catalogs(cache,game)
+                key,_=resolve_base(data['bases'],base)
+                report={'base':key,'ilvl':ilvl,'side':side,'existing':ids,'catalogs':meta,
+                        **audit_pool(data['bases'],data['mods'],key,ilvl,ids,side,cancel=cancel)}
+                pending.put((True,report))
+            except Exception as e:pending.put((False,str(e)))
+        try:app.workers.start('Craft: auditoria local',worker);polling.start()
+        except Exception as e:working[0]=False;status.set(str(e))
     def poll():
         try:
             ok,value=pending.get_nowait();working[0]=False
-            if app.current==profile and not cancel.is_set() and signature()==job_signature[0]:
+            if current() and not cancel.is_set() and signature()==job_signature[0]:
                 if not ok:status.set(value)
                 else:
-                    popup=tk.Toplevel(win);popup.title('PoE2Brain — resposta externa (não validada pelo motor local)');t=tk.Text(popup,width=95,height=25,wrap='word');t.pack(fill='both',expand=True);t.insert('1.0',json.dumps(value,ensure_ascii=False,indent=2));t.configure(state='disabled');status.set('Resposta JSON recebida; confira patch, orçamento e riscos antes de aplicar manualmente.')
+                    is_audit=job_kind[0]=='audit'
+                    popup=tk.Toplevel(win);popup.title('Auditoria do pool — sem probabilidades' if is_audit else 'PoE2Brain — resposta externa (não validada pelo motor local)')
+                    t=tk.Text(popup,width=95,height=25,wrap='word');t.pack(fill='both',expand=True);t.insert('1.0',json.dumps(value,ensure_ascii=False,indent=2));t.configure(state='disabled')
+                    if is_audit:
+                        status.set(f"Auditoria: {value['known_eligible']} elegíveis conhecidos, {value['unknown_essence']} flags desconhecidas, {value['invalid_rows']} entradas inválidas. {value['status']}. Sem chance.")
+                    else:status.set('Resposta JSON recebida; confira patch, orçamento e riscos antes de aplicar manualmente.')
+            else:status.set('Tarefa cancelada ou contexto alterado; resultado descartado.')
         except queue.Empty:pass
     def close():cancel.set();win.destroy()
     win.protocol('WM_DELETE_WINDOW',close);win.bind('<Destroy>',lambda e:cancel.set() if e.widget==win else None,add='+');polling=DemandPoll(win,poll,lambda:working[0],150)
@@ -211,6 +240,6 @@ def open_pool(app):
     bar2=ttk.Frame(frame);bar2.pack(fill='x')
     for label,fn in [('Sincronizar Data Hub',sync),('Preço de currency',price),('Converter moedas',conversion),('Orçamento / Trade',compare)]:ttk.Button(bar2,text=label,command=fn).pack(side='left',padx=3)
     bar3=ttk.Frame(frame);bar3.pack(fill='x')
-    for label,fn in [('PoE2Brain: próxima ação',brain),('Cancelar CLI',cancel.set),('Solver de sequência',sequence),('Receitas mistas',recipes)]:ttk.Button(bar3,text=label,command=fn).pack(side='left',padx=3)
+    for label,fn in [('PoE2Brain: próxima ação',brain),('Cancelar tarefa',cancel.set),('Auditar catálogo',audit),('Solver de sequência',sequence),('Receitas mistas',recipes)]:ttk.Button(bar3,text=label,command=fn).pack(side='left',padx=3)
     ttk.Label(frame,text='Passos: confira os mods e slots → calcule → selecione IDs desejados → confira a currency no patch → aplique manualmente uma vez → reavalie.').pack(anchor='w')
     read_item()

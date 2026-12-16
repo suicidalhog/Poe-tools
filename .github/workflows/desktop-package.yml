@@ -21,7 +21,7 @@ jobs:
       - run: python -B EMPACOTAR_DESKTOP.py --out release-package
       - uses: actions/upload-artifact@v6
         with:
-          name: Wraeclast-desktop-0.72-dev-${{ matrix.os }}
+          name: Wraeclast-desktop-0.73-dev-${{ matrix.os }}
           path: release-package/
           if-no-files-found: error
           retention-days: 30

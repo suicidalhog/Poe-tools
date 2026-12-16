@@ -6,6 +6,8 @@ on:
       - '.github/workflows/public-catalog-probe.yml'
       - 'Wraeclast_Overlay/datahub.py'
       - 'Wraeclast_Overlay/craft_pool.py'
+      - 'Wraeclast_Overlay/catalog_audit.py'
+      - 'Wraeclast_Overlay/diagnostico_crafting.py'
       - 'Wraeclast_Overlay/validar_ambiente.py'
   workflow_dispatch:
 permissions:
@@ -27,6 +29,10 @@ jobs:
           # Detailed solver diagnosis uses the SAME public cache, with no new fetch.
           python -B diagnostico_crafting.py --cache "$RUNNER_TEMP/catalog-cache" --game "PoE 2" > "$RUNNER_TEMP/catalog-report/poe2_crafting.json" || true
           cat "$RUNNER_TEMP/catalog-report/poe2_crafting.json"
+          # Audit both games from the identical cached snapshot. Missing flags are never normalized.
+          python -B diagnostico_crafting.py --cache "$RUNNER_TEMP/catalog-cache" --game "PoE 1" --audit-matrix > "$RUNNER_TEMP/catalog-report/poe1_audit.json" || true
+          python -B diagnostico_crafting.py --cache "$RUNNER_TEMP/catalog-cache" --game "PoE 2" --audit-matrix > "$RUNNER_TEMP/catalog-report/poe2_audit.json" || true
+          python -B -c 'import json,sys; from pathlib import Path; p=Path(sys.argv[1]); print(json.dumps({g:json.loads((p/(g+"_audit.json")).read_text(encoding="utf-8")).get("audit_matrix",{}).get("scenario_counts",{}) for g in ("poe1","poe2")},indent=2))' "$RUNNER_TEMP/catalog-report"
       - uses: actions/upload-artifact@v6
         with:
           name: public-catalog-diagnostic

@@ -1,5 +1,5 @@
-# Atualizador consolidado 0.72-dev (opcional)
-Para instalação nova, use o código completo da pasta `Wraeclast_Overlay`. Não é necessário aplicar patch. Este atualizador é somente para instalações conhecidas de 0.7.3 até 0.71-dev, ou reinstalação de 0.72-dev. Feche overlay e editores/agentes. Faça backup do código e dos perfis antes de aplicar. O payload é a pasta irmã `Wraeclast_Overlay`; não separe as pastas. O manifesto mantém os hashes e estados anteriores originais para os arquivos de execução/testes incluídos; documentos históricos não são instalados/removidos. Arquivos locais divergentes são recusados. Não force.
+# Atualizador consolidado 0.73-dev (opcional)
+Para instalação nova, use o código completo da pasta `Wraeclast_Overlay`. Não é necessário aplicar patch. Este atualizador é somente para instalações conhecidas de 0.7.3 até 0.72-dev, ou reinstalação de 0.73-dev. Feche overlay e editores/agentes. Faça backup do código e dos perfis antes de aplicar. O payload é a pasta irmã `Wraeclast_Overlay`; não separe as pastas. O manifesto mantém os hashes e estados anteriores originais para os arquivos de execução/testes incluídos; documentos históricos não são instalados/removidos. Arquivos locais divergentes são recusados. Não force.
 
 Windows (PowerShell, nesta pasta):
 ```powershell

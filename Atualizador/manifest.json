@@ -451,15 +451,16 @@
     ]
   },
   "craft_pool.py": {
-    "after": "403191a422fbd128bd8d54660d1ed39508f6f9c276b46c2cc83693f842b93259",
+    "after": "15afc5bf748669d0696b12b908f5ffe954596dfd0da32fedf31e8eeb8246634a",
     "before": [
       "2558cba7b64319f383c378c14a84f1144d199c6194e48539eb0e6cfbb09f4ca5",
       "da31ef85ec710e5e6f22f6db24ea56f211bf7ff6c929e82c33a9e47f7f11edb8",
-      "f4d7139c6fa11e29887e57eee87e3ef0d752bcb36e2bbd7204b781bf31a93fe5"
+      "f4d7139c6fa11e29887e57eee87e3ef0d752bcb36e2bbd7204b781bf31a93fe5",
+      "403191a422fbd128bd8d54660d1ed39508f6f9c276b46c2cc83693f842b93259"
     ]
   },
   "craft_pool_ui.py": {
-    "after": "bad600937eb0db09078c6f1de154fd4b57cc6f9448051e621c52cc6277325557",
+    "after": "4337230df970a48956c03caabfa9f2032eedc02735509feaa7babddd8c622bfb",
     "before": [
       "6bfba69f435a58c9fc4858a881c621873e27ad151da020dfbb1041469e4d2466",
       "b693c2ba4903be5031b4b8b92d30464d758684adce3098c85e294bb99c6386ba",
@@ -467,7 +468,8 @@
       "cc92878c3fe38d29e89a655960197d0fb0b49c53581ffbc16be9a9115452401b",
       "ff3dadcfa98caff9abe22321432e22cf1ca5ae91473c0f9dfc69354bf8284b1a",
       "df5998103e3fbeb7b50f872eb0021480743bb7f795d04e3382a8e399ea62f373",
-      "f0496f1ef754729fb4e79fe4086b43711386a8f7627250314d5ff54fa8b84cb6"
+      "f0496f1ef754729fb4e79fe4086b43711386a8f7627250314d5ff54fa8b84cb6",
+      "bad600937eb0db09078c6f1de154fd4b57cc6f9448051e621c52cc6277325557"
     ]
   },
   "craft_profit.py": {
@@ -595,7 +597,7 @@
     ]
   },
   "diagnostico_crafting.py": {
-    "after": "88f171ebe3653cf0dd07e96a9186d00019799fff289cd3f9656bfb22333160cf",
+    "after": "2dd7ece2b6bcd5ccb0b6e29c75e5fbe4b24e673ff5638c655bb3d2035c415af8",
     "before": [
       null,
       "b640c11b26919ebb6ee61141e93d297cbd5fc04f93c3596831021513c46a52e7",
@@ -872,7 +874,7 @@
     ]
   },
   "overlay.py": {
-    "after": "9939391354b5e4ba28e00661fb5f81c4b7d50c4c71489009df9e9c6c95ff4e3d",
+    "after": "e3ed6e893bb672b974b322c24646a438b364f53bb9ee77031277d3fcbd05e892",
     "before": [
       "02a92d8ed4f66f9692c456bc82bbbea6f86d387f761349f7c96949efa1109c2b",
       "11486bea07490aeb423a5cf38f5ab04f359ff3dce67eaded556f5f4a798de732",
@@ -938,7 +940,8 @@
       "4a2e5b496202622d518d704804d8d8585faffd6fde954b17dd11aa98a7aecc21",
       "b62d6d9ae8e23099d036cc3d5240a4f809b89e74598de04a532ef8c5472eadd0",
       "06240ddce98c6290df922a22f950fbaaa22798843567f30adfe83942511a3d7e",
-      "18279dba24c473718a6ef181b554ce61da61c933d1c0f2be530f67e7bf421ff1"
+      "18279dba24c473718a6ef181b554ce61da61c933d1c0f2be530f67e7bf421ff1",
+      "9939391354b5e4ba28e00661fb5f81c4b7d50c4c71489009df9e9c6c95ff4e3d"
     ]
   },
   "overlay_item.py": {
@@ -2316,5 +2319,23 @@
       null
     ],
     "after": "d07fc4606338e3820eb596133732b675d68088492b6bbd3dc3e3a399b9e35fa4"
+  },
+  "catalog_audit.py": {
+    "after": "8f3a28ee997add268f6899935c20af26ccb8dd3da0a7809a2b8cace2b4c9746d",
+    "before": [
+      null
+    ]
+  },
+  "test_catalog_audit.py": {
+    "after": "5f7c88b91bbeb4b9a7ff62c4164a9eb05c9e4376ae502c88882718ee7de6a386",
+    "before": [
+      null
+    ]
+  },
+  "smoke_073_catalog_audit_ui.py": {
+    "after": "0267acbca35fc21be81ba99249b6ca3bfa18f08fbd7dafe53d65c85ce7ef34d8",
+    "before": [
+      null
+    ]
   }
 }

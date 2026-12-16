@@ -1,0 +1,12 @@
+{
+  "version": "0.73-dev",
+  "local_unit_tests_passed": 970,
+  "additional_unit_tests": 11,
+  "local_python": "3.12.16",
+  "local_gui": "not_run_no_virtual_display",
+  "new_ci_smoke": "smoke_073_catalog_audit_ui.py",
+  "public_probe": "pending",
+  "gates_open": 7,
+  "certified_stable": false,
+  "note": "Synthetic unit fixtures; no external engine, physical game or real recipe certified."
+}

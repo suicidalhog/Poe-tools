@@ -7,7 +7,7 @@ def build(root,out):
     manifest=json.loads((root/'PUBLICATION_MANIFEST.json').read_text(encoding='utf-8'))
     if not isinstance(manifest,dict) or not manifest:raise ValueError('Manifesto vazio')
     out.mkdir(parents=True,exist_ok=False)
-    dest=out/'Wraeclast_Desktop_0.72-dev.zip'
+    dest=out/'Wraeclast_Desktop_0.73-dev.zip'
     with zipfile.ZipFile(dest,'x',compression=zipfile.ZIP_DEFLATED) as z:
         for name,digest in sorted(manifest.items()):
             p=PurePosixPath(name)
@@ -36,7 +36,7 @@ def build(root,out):
             from check_release_gates import blockers
             pending=blockers(json.loads((app/'RELEASE_GATES.json').read_text(encoding='utf-8')))
         finally:sys.path.pop(0)
-    result={'version':'0.72-dev','platform':sys.platform,'python':sys.version.split()[0],'files':len(manifest)+1,'bytes':dest.stat().st_size,'sha256':sha(dest.read_bytes()),'extracted_unit_suite':'passed','extracted_backend_fixture':'passed','open_release_gates':pending,'stable_release_certified':False}
+    result={'version':'0.73-dev','platform':sys.platform,'python':sys.version.split()[0],'files':len(manifest)+1,'bytes':dest.stat().st_size,'sha256':sha(dest.read_bytes()),'extracted_unit_suite':'passed','extracted_backend_fixture':'passed','open_release_gates':pending,'stable_release_certified':False}
     (out/'BUILD_REPORT.json').write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(result),flush=True)
     return result

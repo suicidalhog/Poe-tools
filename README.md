@@ -1,5 +1,8 @@
-# Wraeclast Overlay v0.72-dev
+# Wraeclast Overlay v0.73-dev
 Assistente externo para Path of Exile 1/2. Versão de desenvolvimento, não v1.0. Não controla o jogo.
+
+## Novo na v0.73-dev
+Auditoria de catálogos: painel Craft Pool, CLI por estado e matriz de classes em CI com relatório dos afixos de origem ambígua. O cálculo continua estrito; nenhum gate liberado. [Guia](Documentacao/50_CATALOG_AUDIT_073.md).
 
 ## Novo na v0.72-dev
 Anoint/Instill com catálogo declarado, custos de histórico e empacotamento automatizado com testes da extração em Windows/Linux. [Guia](Documentacao/49_ANOINT_RELEASE_072.md). Gates de 1.0 continuam abertos.
