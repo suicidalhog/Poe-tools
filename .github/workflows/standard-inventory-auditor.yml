@@ -1,0 +1,28 @@
+name: Standard Inventory Auditor tests
+
+on:
+  push:
+    paths:
+      - "Standard_Inventory_Auditor/**"
+      - ".github/workflows/standard-inventory-auditor.yml"
+  pull_request:
+    paths:
+      - "Standard_Inventory_Auditor/**"
+      - ".github/workflows/standard-inventory-auditor.yml"
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run unit tests
+        working-directory: Standard_Inventory_Auditor
+        run: python -m unittest discover -s tests -v
