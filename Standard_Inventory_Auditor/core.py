@@ -1,4 +1,46 @@
-"""Core functions for the local PoE Standard Inventory Auditor."""
+"""Core functions for the local PoE Standard Inventory Auditor.
+
+Design notes for this revision
+-------------------------------
+This module stays offline-first and read-only with respect to the game:
+no account credentials, no POESESSID, no memory reads, no input automation.
+It only reads screenshots/text the user already exported manually and
+writes to its own local SQLite database.
+
+What changed in this revision (see Standard_Inventory_Auditor/README.md for
+the full rationale and the backlog this maps to):
+
+- ``parse_item_text`` now understands the different clipboard layouts PoE
+  produces for Normal/Magic/Rare/Unique/Gem/Currency/Divination Card/Map
+  items instead of assuming every item has a separate "name" line and a
+  separate "base" line (that layout is Unique-only).
+- Duplicate detection gets a second, *soft* signal: a perceptual hash
+  ("average hash") for images, used only to flag candidates for manual
+  review (``visual_duplicate_of`` / ``visual_duplicate_distance``). It
+  never merges or discards a record by itself, and it is a coarse,
+  whole-image heuristic — it will under- and over-match, especially
+  across screenshots that share the same dark inventory background.
+  Real per-item visual recognition (matching individual item icons
+  against a reference catalog) is NOT implemented here: it needs a
+  licensed/sourced set of reference icon images, which this project does
+  not ship or fetch on its own. See the README "Próximas etapas".
+- OCR confidence is read from Tesseract's own per-word confidence scores
+  (``image_to_data``) instead of guessed from the output text, so a
+  record is never silently marked "ok" when Tesseract itself had low
+  confidence in what it read.
+- Records can be tagged with the stash-tab/source folder they came from
+  (``source_tab``), enabling the "group screenshots by tab" step from the
+  original roadmap.
+- An optional, user-supplied "known uniques" name index can be loaded to
+  flag a recognized name on a record (``known_unique_match``). No name
+  list ships with this project: populating it with verified data (e.g.
+  from the official wiki) is left to the user, so nothing here invents
+  or guesses item data.
+- A ``legacy_status`` column exists purely as schema groundwork for the
+  future legacy-mod comparison phase. Nothing in this revision ever sets
+  it to anything but the default ``"not_evaluated"`` — there is still no
+  historical mod database, and none should be fabricated.
+"""
 from __future__ import annotations
 
 import csv
@@ -7,9 +49,26 @@ import os
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterable
+from typing import Callable, Iterable
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
+
+# Columns added after the original MVP 0.1 schema. Kept separate from the
+# CREATE TABLE statement so existing databases (already in use on a real
+# machine) can be migrated in place instead of losing data.
+_NEW_COLUMNS: dict[str, str] = {
+    "source_tab": "TEXT",
+    "phash": "TEXT",
+    "visual_duplicate_of": "INTEGER",
+    "visual_duplicate_distance": "INTEGER",
+    "ocr_confidence": "TEXT",
+    "known_unique_match": "TEXT",
+    "legacy_status": "TEXT",
+}
+
+# Rarities whose clipboard text does not have a distinct "base type" line
+# directly below the name (Unique is the one that reliably does).
+_RARITIES_WITHOUT_SEPARATE_BASE_LINE = {"normal", "magic", "gem", "currency", "divination card", "quest item"}
 
 
 def default_database_path() -> Path:
@@ -20,6 +79,15 @@ def default_database_path() -> Path:
         folder = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "poe-standard-auditor"
     folder.mkdir(parents=True, exist_ok=True)
     return folder / "auditor.sqlite3"
+
+
+def _migrate_schema(conn: sqlite3.Connection) -> None:
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(records)").fetchall()}
+    for column, decl in _NEW_COLUMNS.items():
+        if column not in existing:
+            default_clause = " DEFAULT 'not_evaluated'" if column == "legacy_status" else ""
+            conn.execute(f"ALTER TABLE records ADD COLUMN {column} {decl}{default_clause}")
+    conn.commit()
 
 
 def connect_database(path: str | Path) -> sqlite3.Connection:
@@ -41,12 +109,21 @@ def connect_database(path: str | Path) -> sqlite3.Connection:
             base_name TEXT,
             item_text TEXT,
             ocr_status TEXT,
-            FOREIGN KEY(duplicate_of) REFERENCES records(id)
+            source_tab TEXT,
+            phash TEXT,
+            visual_duplicate_of INTEGER,
+            visual_duplicate_distance INTEGER,
+            ocr_confidence TEXT,
+            known_unique_match TEXT,
+            legacy_status TEXT DEFAULT 'not_evaluated',
+            FOREIGN KEY(duplicate_of) REFERENCES records(id),
+            FOREIGN KEY(visual_duplicate_of) REFERENCES records(id)
         )
     """)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_records_sha256 ON records(sha256)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_records_kind ON records(kind)")
     conn.commit()
+    _migrate_schema(conn)
     return conn
 
 
@@ -59,36 +136,197 @@ def sha256_file(path: str | Path, chunk_size: int = 1024 * 1024) -> str:
 
 
 def parse_item_text(text: str) -> dict[str, str | None]:
+    """Parse PoE's Ctrl+C clipboard export for a single item.
+
+    The layout right after the ``Rarity:`` line depends on the rarity:
+
+    - Unique: name line, then a separate base-type line.
+    - Normal/Magic/Gem/Currency/Divination Card/Quest Item: a single line
+      that *is* the full display name (for Magic items this already
+      includes the rolled prefix/suffix, e.g. "Heavy Belt of the Fox").
+    - Rare: PoE always shows a separate flavour name and base line, same
+      shape as Unique.
+
+    When the layout can't be determined (no recognizable ``Rarity:`` line
+    at all — can happen with a cropped screenshot or an OCR mis-read),
+    this returns ``None`` for every field rather than guessing.
+    """
     lines = [line.strip() for line in text.replace("\r", "").split("\n")]
     lines = [line for line in lines if line and not set(line) <= {"-", "="}]
+
     rarity = None
     item_class = None
-    for line in lines:
+    rarity_index = None
+    for index, line in enumerate(lines):
         lower = line.lower()
-        if lower.startswith("rarity:"):
+        if lower.startswith("rarity:") and rarity_index is None:
             rarity = line.split(":", 1)[1].strip()
+            rarity_index = index
         elif lower.startswith("item class:"):
             item_class = line.split(":", 1)[1].strip()
 
-    # Clipboard item text normally places the item name immediately after Rarity.
+    if rarity is None or rarity_index is None:
+        return {"rarity": None, "item_name": None, "base_name": None}
+
+    rarity_lower = rarity.lower()
+
+    def _is_metadata_line(candidate: str) -> bool:
+        return candidate.lower().startswith((
+            "item level:", "item class:", "requirements:", "sockets:",
+            "quality:", "radius:", "limited to:", "unidentified",
+        ))
+
     title = None
+    if rarity_index + 1 < len(lines):
+        title = lines[rarity_index + 1]
+
     base = None
-    if rarity and len(lines) >= 2:
-        try:
-            rarity_index = next(i for i, line in enumerate(lines) if line.lower().startswith("rarity:"))
-            if rarity_index + 1 < len(lines):
-                title = lines[rarity_index + 1]
-            if rarity_index + 2 < len(lines):
-                candidate = lines[rarity_index + 2]
-                if not candidate.lower().startswith(("item level:", "item class:", "requirements:", "sockets:")):
-                    base = candidate
-        except StopIteration:
-            pass
-    return {"rarity": rarity, "item_name": title, "base_name": base or item_class}
+    if rarity_lower not in _RARITIES_WITHOUT_SEPARATE_BASE_LINE:
+        # Unique / Rare: a second line usually follows with the base type,
+        # unless the next line is already metadata (base-less items such
+        # as flasks sometimes only show one line before the stats block).
+        if rarity_index + 2 < len(lines):
+            candidate = lines[rarity_index + 2]
+            if not _is_metadata_line(candidate):
+                base = candidate
+
+    if base is None:
+        # Normal items: the single line *is* the base type. Gems,
+        # Currency, Divination Cards and Quest Items have no separate
+        # base type at all; fall back to the Item Class if present so the
+        # record isn't left completely without a category.
+        if rarity_lower == "normal":
+            base = title
+        else:
+            base = item_class
+
+    return {"rarity": rarity, "item_name": title, "base_name": base}
 
 
-def _insert_record(conn: sqlite3.Connection, *, kind: str, path: Path, digest: str,
-                   item_text: str = "", ocr_status: str = "not_attempted") -> tuple[int, bool]:
+def _is_valid_tesseract_conf(value) -> bool:
+    try:
+        return int(value) >= 0
+    except (TypeError, ValueError):
+        return False
+
+
+def _ocr_image(path: Path) -> tuple[str, str, str | None]:
+    """Run OCR and report Tesseract's own confidence, not a guessed one.
+
+    Returns ``(text, ocr_status, confidence_label)`` where confidence_label
+    is one of ``"high"``, ``"medium"``, ``"low"``, ``"empty"`` (no
+    recognizable text/words at all) or ``None`` when it could not be
+    computed (dependencies missing or OCR failed).
+    """
+    try:
+        from PIL import Image
+        import pytesseract
+        from pytesseract import Output
+    except ImportError:
+        return "", "ocr_dependencies_missing", None
+
+    try:
+        with Image.open(path) as image:
+            text = pytesseract.image_to_string(image)
+            data = pytesseract.image_to_data(image, output_type=Output.DICT)
+    except Exception as exc:  # OCR is optional; preserve the image record on failure.
+        return "", f"ocr_error: {type(exc).__name__}: {exc}", None
+
+    confidences = [int(c) for c in data.get("conf", []) if _is_valid_tesseract_conf(c)]
+    if not confidences:
+        return text, "ok", ("empty" if not text.strip() else "unknown")
+    mean_conf = sum(confidences) / len(confidences)
+    if mean_conf >= 70:
+        label = "high"
+    elif mean_conf >= 40:
+        label = "medium"
+    else:
+        label = "low"
+    return text, "ok", label
+
+
+def _average_hash(path: Path, hash_size: int = 8) -> str | None:
+    """Whole-image perceptual hash (aHash), used only as a soft hint.
+
+    This is a coarse, well-known heuristic: resize to a tiny grayscale
+    grid and record which pixels are above/below the average brightness.
+    It is cheap and dependency-light (Pillow only, already an optional
+    dependency for OCR) but it hashes the *entire* screenshot, background
+    included — two different stash tabs photographed the same way can
+    come out "similar" by this measure. Treat matches as a prompt to look
+    closer, never as proof of a duplicate.
+    """
+    try:
+        from PIL import Image
+    except ImportError:
+        return None
+    try:
+        with Image.open(path) as image:
+            small = image.convert("L").resize((hash_size, hash_size), Image.LANCZOS)
+            # Pillow >=13 deprecates getdata() in favor of get_flattened_data();
+            # requirements-ocr.txt only pins Pillow>=10, so support both.
+            if hasattr(small, "get_flattened_data"):
+                pixels = list(small.get_flattened_data())
+            else:
+                pixels = list(small.getdata())
+    except Exception:
+        return None
+    if not pixels:
+        return None
+    average = sum(pixels) / len(pixels)
+    bits = "".join("1" if pixel >= average else "0" for pixel in pixels)
+    return f"{int(bits, 2):0{len(pixels) // 4}x}"
+
+
+def hamming_distance(hash_a: str, hash_b: str) -> int:
+    return bin(int(hash_a, 16) ^ int(hash_b, 16)).count("1")
+
+
+def _find_visual_duplicate(
+    conn: sqlite3.Connection, phash: str, exclude_sha256: str, threshold: int
+) -> tuple[int | None, int | None]:
+    best_id, best_distance = None, None
+    rows = conn.execute(
+        "SELECT id, phash FROM records WHERE kind='image' AND phash IS NOT NULL AND sha256 != ?",
+        (exclude_sha256,),
+    ).fetchall()
+    for row in rows:
+        distance = hamming_distance(phash, row["phash"])
+        if distance <= threshold and (best_distance is None or distance < best_distance):
+            best_id, best_distance = int(row["id"]), distance
+    return best_id, best_distance
+
+
+def load_known_uniques(path: str | Path) -> dict[str, str | None]:
+    """Load a user-supplied name index: ``{"item name": "base type or None"}``.
+
+    The file is a simple JSON object the user maintains and verifies
+    themselves (e.g. against the official wiki). This project does not
+    ship or fetch one, so that no unverified item data ends up in
+    anyone's catalog. Matching is case-insensitive on the item name.
+    """
+    import json
+
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError("O catálogo de únicos deve ser um objeto JSON {nome: base}.")
+    return {str(name).strip().lower(): base for name, base in raw.items()}
+
+
+def _match_known_unique(item_name: str | None, catalog: dict[str, str | None] | None) -> str | None:
+    if not item_name or not catalog:
+        return None
+    return item_name.strip().lower() if item_name.strip().lower() in catalog else None
+
+
+def _insert_record(
+    conn: sqlite3.Connection, *, kind: str, path: Path, digest: str,
+    item_text: str = "", ocr_status: str = "not_attempted",
+    source_tab: str | None = None, phash: str | None = None,
+    ocr_confidence: str | None = None,
+    known_uniques: dict[str, str | None] | None = None,
+    visual_duplicate_threshold: int = 10,
+) -> tuple[int, bool]:
     resolved = str(path.expanduser().resolve())
     existing_same = conn.execute(
         "SELECT id FROM records WHERE path=? AND sha256=? ORDER BY id LIMIT 1",
@@ -101,84 +339,139 @@ def _insert_record(conn: sqlite3.Connection, *, kind: str, path: Path, digest: s
         "SELECT id FROM records WHERE sha256=? ORDER BY id LIMIT 1", (digest,)
     ).fetchone()
     parsed = parse_item_text(item_text)
+    known_match_key = _match_known_unique(parsed["item_name"], known_uniques)
+    known_match = known_uniques.get(known_match_key) if known_match_key else None
+    # When the catalog has no base info recorded for a matched name, still
+    # record the fact that the name itself is recognized.
+    known_unique_match = parsed["item_name"] if known_match_key else None
+
+    visual_duplicate_of, visual_duplicate_distance = (None, None)
+    if kind == "image" and not duplicate and phash:
+        visual_duplicate_of, visual_duplicate_distance = _find_visual_duplicate(
+            conn, phash, digest, threshold=visual_duplicate_threshold
+        )
+
     cursor = conn.execute("""
         INSERT INTO records (
             imported_at, kind, path, filename, sha256, duplicate_of,
-            rarity, item_name, base_name, item_text, ocr_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            rarity, item_name, base_name, item_text, ocr_status,
+            source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
+            ocr_confidence, known_unique_match, legacy_status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_evaluated')
     """, (
         datetime.now(timezone.utc).isoformat(timespec="seconds"),
         kind, resolved, path.name, digest,
         int(duplicate["id"]) if duplicate else None,
         parsed["rarity"], parsed["item_name"], parsed["base_name"],
         item_text, ocr_status,
+        source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
+        ocr_confidence, known_unique_match,
     ))
     conn.commit()
     return int(cursor.lastrowid), bool(duplicate)
 
 
-def ingest_text_file(conn: sqlite3.Connection, path: str | Path) -> dict:
+def ingest_text_file(
+    conn: sqlite3.Connection, path: str | Path, *,
+    source_tab: str | None = None,
+    known_uniques: dict[str, str | None] | None = None,
+) -> dict:
     source = Path(path)
     content = source.read_text(encoding="utf-8-sig", errors="replace")
     record_id, duplicate = _insert_record(
         conn, kind="item_text", path=source, digest=sha256_file(source),
         item_text=content, ocr_status="not_applicable",
+        source_tab=source_tab, known_uniques=known_uniques,
     )
     return {"id": record_id, "duplicate": duplicate, "kind": "item_text", "path": str(source)}
 
 
-def _ocr_image(path: Path) -> tuple[str, str]:
-    try:
-        from PIL import Image
-        import pytesseract
-        with Image.open(path) as image:
-            return pytesseract.image_to_string(image), "ok"
-    except ImportError:
-        return "", "ocr_dependencies_missing"
-    except Exception as exc:  # OCR is optional; preserve the image record on failure.
-        return "", f"ocr_error: {type(exc).__name__}: {exc}"
-
-
-def ingest_image(conn: sqlite3.Connection, path: str | Path, use_ocr: bool = True) -> dict:
+def ingest_image(
+    conn: sqlite3.Connection, path: str | Path, use_ocr: bool = True, *,
+    source_tab: str | None = None,
+    known_uniques: dict[str, str | None] | None = None,
+    visual_duplicate_threshold: int = 10,
+) -> dict:
     source = Path(path)
     if source.suffix.lower() not in IMAGE_EXTENSIONS:
         raise ValueError(f"Formato de imagem não suportado: {source.suffix}")
-    text, status = _ocr_image(source) if use_ocr else ("", "disabled")
+    if use_ocr:
+        text, status, confidence = _ocr_image(source)
+    else:
+        text, status, confidence = "", "disabled", None
+    phash = _average_hash(source)
     record_id, duplicate = _insert_record(
         conn, kind="image", path=source, digest=sha256_file(source),
         item_text=text, ocr_status=status,
+        source_tab=source_tab, phash=phash, ocr_confidence=confidence,
+        known_uniques=known_uniques,
+        visual_duplicate_threshold=visual_duplicate_threshold,
     )
     return {"id": record_id, "duplicate": duplicate, "kind": "image",
-            "path": str(source), "ocr_status": status}
+            "path": str(source), "ocr_status": status, "ocr_confidence": confidence}
 
 
-def ingest_paths(conn: sqlite3.Connection, paths: Iterable[str | Path],
-                 use_ocr: bool = True) -> list[dict]:
-    results = []
+def ingest_paths(
+    conn: sqlite3.Connection, paths: Iterable[str | Path],
+    use_ocr: bool = True, *,
+    known_uniques: dict[str, str | None] | None = None,
+    progress_callback: Callable[[int, int, Path], None] | None = None,
+) -> list[dict]:
+    """Ingest files and/or folders.
+
+    When an entry in ``paths`` is a folder, every file found inside it
+    (recursively) is tagged with that folder's name as ``source_tab`` —
+    the intended usage is one folder per stash tab, e.g. a "Tab12_MF"
+    folder holding that tab's screenshots. A bare file is tagged with its
+    immediate parent folder's name as a best-effort fallback.
+
+    ``progress_callback``, when given, is called after each file as
+    ``callback(done, total, current_path)`` so a caller (e.g. the GUI) can
+    show progress instead of appearing frozen on a large batch.
+    """
+    queued: list[tuple[Path, str]] = []
     for raw_path in paths:
         path = Path(raw_path)
         if path.is_dir():
-            candidates = sorted(p for p in path.rglob("*") if p.is_file())
+            tab_label = path.name
+            for candidate in sorted(p for p in path.rglob("*") if p.is_file()):
+                queued.append((candidate, tab_label))
         else:
-            candidates = [path]
-        for candidate in candidates:
-            suffix = candidate.suffix.lower()
-            if suffix in IMAGE_EXTENSIONS:
-                results.append(ingest_image(conn, candidate, use_ocr=use_ocr))
-            elif suffix == ".txt":
-                results.append(ingest_text_file(conn, candidate))
+            queued.append((path, path.parent.name))
+
+    total = len(queued)
+    results = []
+    for done, (candidate, tab_label) in enumerate(queued, start=1):
+        suffix = candidate.suffix.lower()
+        if suffix in IMAGE_EXTENSIONS:
+            results.append(ingest_image(
+                conn, candidate, use_ocr=use_ocr, source_tab=tab_label, known_uniques=known_uniques,
+            ))
+        elif suffix == ".txt":
+            results.append(ingest_text_file(
+                conn, candidate, source_tab=tab_label, known_uniques=known_uniques,
+            ))
+        else:
+            continue
+        if progress_callback:
+            progress_callback(done, total, candidate)
     return results
 
 
 def export_csv(conn: sqlite3.Connection, destination: str | Path) -> int:
     rows = conn.execute("""
         SELECT id, imported_at, kind, filename, path, sha256, duplicate_of,
-               rarity, item_name, base_name, ocr_status, item_text
+               rarity, item_name, base_name, ocr_status, ocr_confidence,
+               source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
+               known_unique_match, legacy_status, item_text
         FROM records ORDER BY id
     """).fetchall()
     columns = list(rows[0].keys()) if rows else [
         "id", "imported_at", "kind", "filename", "path", "sha256",
-        "duplicate_of", "rarity", "item_name", "base_name", "ocr_status", "item_text"
+        "duplicate_of", "rarity", "item_name", "base_name", "ocr_status",
+        "ocr_confidence", "source_tab", "phash", "visual_duplicate_of",
+        "visual_duplicate_distance", "known_unique_match", "legacy_status",
+        "item_text",
     ]
     with Path(destination).open("w", newline="", encoding="utf-8-sig") as stream:
         writer = csv.writer(stream)

@@ -1,24 +1,105 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from core import connect_database, export_csv, ingest_image, ingest_text_file, parse_item_text, sha256_file
+from core import (
+    connect_database,
+    export_csv,
+    hamming_distance,
+    ingest_image,
+    ingest_paths,
+    ingest_text_file,
+    load_known_uniques,
+    parse_item_text,
+    sha256_file,
+)
+
+try:
+    from PIL import Image
+    HAS_PIL = True
+except ImportError:
+    HAS_PIL = False
 
 
-class CoreTests(unittest.TestCase):
-    def test_parse_item_text(self):
+def _make_png(path: Path, fill=(10, 10, 10), size=(32, 32)):
+    Image.new("RGB", size, color=fill).save(path)
+
+
+class ParseItemTextTests(unittest.TestCase):
+    def test_unique_has_separate_name_and_base(self):
         parsed = parse_item_text("Rarity: Unique\nHeadhunter\nLeather Belt\n--------\nItem Level: 40")
         self.assertEqual(parsed["rarity"], "Unique")
         self.assertEqual(parsed["item_name"], "Headhunter")
         self.assertEqual(parsed["base_name"], "Leather Belt")
 
+    def test_rare_has_separate_name_and_base(self):
+        parsed = parse_item_text(
+            "Rarity: Rare\nDoom Cry\nSamite Gloves\n--------\nItem Class: Gloves\n--------\nQuality: +20%"
+        )
+        self.assertEqual(parsed["rarity"], "Rare")
+        self.assertEqual(parsed["item_name"], "Doom Cry")
+        self.assertEqual(parsed["base_name"], "Samite Gloves")
+
+    def test_normal_item_name_is_the_base_itself(self):
+        parsed = parse_item_text("Rarity: Normal\nLeather Belt\n--------\nItem Class: Belts")
+        self.assertEqual(parsed["rarity"], "Normal")
+        self.assertEqual(parsed["item_name"], "Leather Belt")
+        self.assertEqual(parsed["base_name"], "Leather Belt")
+
+    def test_magic_item_full_display_name_has_no_separate_base_line(self):
+        parsed = parse_item_text(
+            "Rarity: Magic\nHeavy Belt of the Fox\n--------\nItem Class: Belts\n--------\n+20 to Strength"
+        )
+        self.assertEqual(parsed["rarity"], "Magic")
+        self.assertEqual(parsed["item_name"], "Heavy Belt of the Fox")
+        # No separate base line for Magic items: fall back to Item Class.
+        self.assertEqual(parsed["base_name"], "Belts")
+
+    def test_gem_has_no_base_type(self):
+        parsed = parse_item_text("Rarity: Gem\nAnomalous Berserk\n--------\nItem Class: Skill Gems")
+        self.assertEqual(parsed["rarity"], "Gem")
+        self.assertEqual(parsed["item_name"], "Anomalous Berserk")
+        self.assertEqual(parsed["base_name"], "Skill Gems")
+
+    def test_currency_has_no_base_type(self):
+        parsed = parse_item_text("Rarity: Currency\nChaos Orb\n--------\nStack Size: 4/10")
+        self.assertEqual(parsed["rarity"], "Currency")
+        self.assertEqual(parsed["item_name"], "Chaos Orb")
+        self.assertIsNone(parsed["base_name"])
+
+    def test_unique_flask_without_separate_base_line_falls_back_to_item_class(self):
+        # Some unique flasks only show one line before the metadata block.
+        parsed = parse_item_text(
+            "Rarity: Unique\nProgenesis\n--------\nItem Class: Flasks\n--------\nRight click to drink"
+        )
+        self.assertEqual(parsed["item_name"], "Progenesis")
+        self.assertEqual(parsed["base_name"], "Flasks")
+
+    def test_no_rarity_line_returns_all_none_instead_of_guessing(self):
+        parsed = parse_item_text("some garbled OCR output\nwith no recognizable fields")
+        self.assertIsNone(parsed["rarity"])
+        self.assertIsNone(parsed["item_name"])
+        self.assertIsNone(parsed["base_name"])
+
+
+class HashingTests(unittest.TestCase):
     def test_hash_is_stable(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "sample.txt"
             path.write_text("hello", encoding="utf-8")
             self.assertEqual(sha256_file(path), sha256_file(path))
 
-    def test_text_import_and_duplicate_detection(self):
+    def test_hamming_distance_identical_hashes_is_zero(self):
+        self.assertEqual(hamming_distance("ff00", "ff00"), 0)
+
+    def test_hamming_distance_counts_differing_bits(self):
+        # 0xf0 = 11110000, 0x0f = 00001111 -> 8 differing bits
+        self.assertEqual(hamming_distance("f0", "0f"), 8)
+
+
+class TextIngestTests(unittest.TestCase):
+    def test_text_import_and_exact_duplicate_detection(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "item.txt"
@@ -44,7 +125,57 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM records").fetchone()[0], 2)
             conn.close()
 
-    def test_csv_export(self):
+    def test_source_tab_tagging_on_folder_import(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tab_folder = root / "Tab01_Uniques"
+            tab_folder.mkdir()
+            (tab_folder / "item.txt").write_text("Rarity: Unique\nMageblood\nHeavy Belt", encoding="utf-8")
+            conn = connect_database(root / "db.sqlite3")
+            results = ingest_paths(conn, [tab_folder], use_ocr=False)
+            self.assertEqual(len(results), 1)
+            row = conn.execute("SELECT source_tab FROM records WHERE id=?", (results[0]["id"],)).fetchone()
+            self.assertEqual(row["source_tab"], "Tab01_Uniques")
+            conn.close()
+
+    def test_known_uniques_match_is_optional_and_opt_in(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            catalog_path = root / "known_uniques.json"
+            catalog_path.write_text(json.dumps({"Mageblood": "Heavy Belt"}), encoding="utf-8")
+            catalog = load_known_uniques(catalog_path)
+
+            source = root / "item.txt"
+            source.write_text("Rarity: Unique\nMageblood\nHeavy Belt", encoding="utf-8")
+            conn = connect_database(root / "db.sqlite3")
+
+            # Without a catalog: no match is ever asserted.
+            without = ingest_text_file(conn, source)
+            row = conn.execute("SELECT known_unique_match FROM records WHERE id=?", (without["id"],)).fetchone()
+            self.assertIsNone(row["known_unique_match"])
+
+            # With a catalog explicitly supplied: the match is recorded.
+            other = root / "item2.txt"
+            other.write_text("Rarity: Unique\nMageblood\nHeavy Belt", encoding="utf-8")
+            with_catalog = ingest_text_file(conn, other, known_uniques=catalog)
+            row2 = conn.execute(
+                "SELECT known_unique_match FROM records WHERE id=?", (with_catalog["id"],)
+            ).fetchone()
+            self.assertEqual(row2["known_unique_match"], "Mageblood")
+            conn.close()
+
+    def test_legacy_status_always_defaults_to_not_evaluated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "item.txt"
+            source.write_text("Rarity: Unique\nHeadhunter\nLeather Belt", encoding="utf-8")
+            conn = connect_database(root / "db.sqlite3")
+            result = ingest_text_file(conn, source)
+            row = conn.execute("SELECT legacy_status FROM records WHERE id=?", (result["id"],)).fetchone()
+            self.assertEqual(row["legacy_status"], "not_evaluated")
+            conn.close()
+
+    def test_csv_export_includes_new_columns(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "item.txt"
@@ -53,7 +184,128 @@ class CoreTests(unittest.TestCase):
             ingest_text_file(conn, source)
             output = root / "out.csv"
             self.assertEqual(export_csv(conn, output), 1)
-            self.assertIn("Test Item", output.read_text(encoding="utf-8-sig"))
+            exported = output.read_text(encoding="utf-8-sig")
+            self.assertIn("Test Item", exported)
+            self.assertIn("legacy_status", exported)
+            self.assertIn("source_tab", exported)
+            conn.close()
+
+
+@unittest.skipUnless(HAS_PIL, "Pillow not installed")
+class ImageIngestTests(unittest.TestCase):
+    def test_exact_duplicate_images_are_flagged_by_sha256(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a, b = root / "a.png", root / "b.png"
+            _make_png(a, fill=(50, 60, 70))
+            _make_png(b, fill=(50, 60, 70))
+            conn = connect_database(root / "db.sqlite3")
+            ingest_image(conn, a, use_ocr=False)
+            second = ingest_image(conn, b, use_ocr=False)
+            self.assertTrue(second["duplicate"])
+            conn.close()
+
+    def test_near_identical_images_are_flagged_as_visual_duplicate_candidates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a, b = root / "a.png", root / "b.png"
+            _make_png(a, fill=(40, 40, 40))
+            # One pixel different: different SHA-256, but the average hash
+            # should still consider these near-identical.
+            img = Image.new("RGB", (32, 32), color=(40, 40, 40))
+            img.putpixel((0, 0), (41, 40, 40))
+            img.save(b)
+            conn = connect_database(root / "db.sqlite3")
+            ingest_image(conn, a, use_ocr=False)
+            second = ingest_image(conn, b, use_ocr=False)
+            self.assertFalse(second["duplicate"])  # not an exact duplicate
+            row = conn.execute(
+                "SELECT visual_duplicate_of, visual_duplicate_distance FROM records WHERE id=?",
+                (second["id"],),
+            ).fetchone()
+            self.assertIsNotNone(row["visual_duplicate_of"])
+            self.assertEqual(row["visual_duplicate_distance"], 0)
+            conn.close()
+
+    def test_visibly_different_images_are_not_flagged(self):
+        # A uniform solid-color image hashes the same regardless of which
+        # color it is (aHash is relative to each image's own average), so
+        # use a genuinely different spatial pattern instead: a half-dark/
+        # half-light split versus its mirror image.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a, b = root / "a.png", root / "b.png"
+            img_a = Image.new("RGB", (32, 32), color=(230, 230, 230))
+            for x in range(16):
+                for y in range(32):
+                    img_a.putpixel((x, y), (20, 20, 20))
+            img_a.save(a)
+            img_b = img_a.transpose(Image.FLIP_LEFT_RIGHT)
+            img_b.save(b)
+            conn = connect_database(root / "db.sqlite3")
+            ingest_image(conn, a, use_ocr=False)
+            second = ingest_image(conn, b, use_ocr=False)
+            row = conn.execute(
+                "SELECT visual_duplicate_of FROM records WHERE id=?", (second["id"],)
+            ).fetchone()
+            self.assertIsNone(row["visual_duplicate_of"])
+            conn.close()
+
+    def test_ocr_disabled_sets_status_without_touching_phash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = root / "a.png"
+            _make_png(a)
+            conn = connect_database(root / "db.sqlite3")
+            result = ingest_image(conn, a, use_ocr=False)
+            self.assertEqual(result["ocr_status"], "disabled")
+            row = conn.execute("SELECT phash FROM records WHERE id=?", (result["id"],)).fetchone()
+            self.assertIsNotNone(row["phash"])
+            conn.close()
+
+
+class SchemaMigrationTests(unittest.TestCase):
+    def test_old_schema_database_is_migrated_in_place(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "legacy.sqlite3"
+            # Recreate the original MVP 0.1 schema (pre-migration), as if a
+            # user already had this database on disk before this update.
+            old_conn = sqlite3.connect(str(db_path))
+            old_conn.execute("""
+                CREATE TABLE records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    imported_at TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    path TEXT NOT NULL,
+                    filename TEXT NOT NULL,
+                    sha256 TEXT NOT NULL,
+                    duplicate_of INTEGER,
+                    rarity TEXT,
+                    item_name TEXT,
+                    base_name TEXT,
+                    item_text TEXT,
+                    ocr_status TEXT
+                )
+            """)
+            old_conn.execute(
+                "INSERT INTO records (imported_at, kind, path, filename, sha256) "
+                "VALUES ('2026-01-01T00:00:00', 'item_text', '/tmp/x.txt', 'x.txt', 'abc')"
+            )
+            old_conn.commit()
+            old_conn.close()
+
+            # Opening with the current code must not lose the existing row
+            # and must add the new columns.
+            conn = connect_database(db_path)
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(records)").fetchall()}
+            for expected in ("source_tab", "phash", "visual_duplicate_of", "ocr_confidence",
+                              "known_unique_match", "legacy_status"):
+                self.assertIn(expected, columns)
+            row = conn.execute("SELECT * FROM records WHERE sha256='abc'").fetchone()
+            self.assertIsNotNone(row)
+            self.assertEqual(row["legacy_status"], "not_evaluated")
             conn.close()
 
 
