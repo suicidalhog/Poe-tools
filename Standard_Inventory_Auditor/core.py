@@ -211,14 +211,46 @@ def parse_item_text(text: str) -> dict[str, str | None]:
 
 
 def _is_valid_tesseract_conf(value) -> bool:
+    # Some Tesseract builds/engine modes report confidence as a decimal
+    # string ("95.123596") rather than a plain integer; int() raises on
+    # those and used to make a successful read look like "unknown"
+    # confidence instead of the real score. float() parses both forms.
     try:
-        return int(value) >= 0
+        return float(value) >= 0
     except (TypeError, ValueError):
         return False
 
 
+def _reconstruct_text_from_ocr_data(data: dict) -> str:
+    """Rebuild line-structured text from ``image_to_data``'s per-word output.
+
+    Groups words by (block, paragraph, line) in the order Tesseract
+    returns them (top-to-bottom, left-to-right) and joins words on a line
+    with spaces, lines with newlines — the same shape ``image_to_string``
+    produces, confirmed by comparing the two on real OCR output. Doing it
+    this way means a single Tesseract pass can supply both the text and
+    the per-word confidence used below, instead of running recognition on
+    the same image twice.
+    """
+    words = data.get("text", [])
+    blocks = data.get("block_num", [])
+    pars = data.get("par_num", [])
+    line_nums = data.get("line_num", [])
+    lines: dict[tuple, list[str]] = {}
+    order: list[tuple] = []
+    for i, word in enumerate(words):
+        if not word or not word.strip():
+            continue
+        key = (blocks[i], pars[i], line_nums[i])
+        if key not in lines:
+            lines[key] = []
+            order.append(key)
+        lines[key].append(word)
+    return "\n".join(" ".join(lines[key]) for key in order)
+
+
 def _ocr_image(path: Path) -> tuple[str, str, str | None]:
-    """Run OCR and report Tesseract's own confidence, not a guessed one.
+    """Run OCR once and report Tesseract's own confidence, not a guessed one.
 
     Returns ``(text, ocr_status, confidence_label)`` where confidence_label
     is one of ``"high"``, ``"medium"``, ``"low"``, ``"empty"`` (no
@@ -234,12 +266,12 @@ def _ocr_image(path: Path) -> tuple[str, str, str | None]:
 
     try:
         with Image.open(path) as image:
-            text = pytesseract.image_to_string(image)
             data = pytesseract.image_to_data(image, output_type=Output.DICT)
     except Exception as exc:  # OCR is optional; preserve the image record on failure.
         return "", f"ocr_error: {type(exc).__name__}: {exc}", None
 
-    confidences = [int(c) for c in data.get("conf", []) if _is_valid_tesseract_conf(c)]
+    text = _reconstruct_text_from_ocr_data(data)
+    confidences = [float(c) for c in data.get("conf", []) if _is_valid_tesseract_conf(c)]
     if not confidences:
         return text, "ok", ("empty" if not text.strip() else "unknown")
     mean_conf = sum(confidences) / len(confidences)
@@ -428,10 +460,33 @@ def load_known_uniques(path: str | Path) -> dict[str, str | None]:
     return {str(name).strip().lower(): base for name, base in raw.items()}
 
 
-def _match_known_unique(item_name: str | None, catalog: dict[str, str | None] | None) -> str | None:
+def _match_known_unique(
+    item_name: str | None, rarity: str | None, base_name: str | None,
+    catalog: dict[str, str | None] | None,
+) -> str | None:
+    """Return ``item_name`` when it's a confirmed match, else ``None``.
+
+    Matching on the name alone would flag a Rare/Magic/Normal item that
+    happens to share a name with a cataloged Unique (names aren't
+    actually guaranteed unique across rarities), and would ignore the
+    base type the catalog may supply — a real item wrongly parsed with
+    the right name but the wrong base would still show up as "known"
+    otherwise. So this requires Unique rarity, and when the catalog
+    entry has a base recorded, requires it to match too; an entry with
+    no base recorded (``None``) only confirms the name.
+    """
     if not item_name or not catalog:
         return None
-    return item_name.strip().lower() if item_name.strip().lower() in catalog else None
+    if (rarity or "").strip().lower() != "unique":
+        return None
+    key = item_name.strip().lower()
+    if key not in catalog:
+        return None
+    catalog_base = catalog[key]
+    if catalog_base is not None:
+        if not base_name or base_name.strip().lower() != catalog_base.strip().lower():
+            return None
+    return item_name
 
 
 def _insert_record(
@@ -455,11 +510,9 @@ def _insert_record(
         "SELECT id FROM records WHERE sha256=? ORDER BY id LIMIT 1", (digest,)
     ).fetchone()
     parsed = parse_item_text(item_text)
-    known_match_key = _match_known_unique(parsed["item_name"], known_uniques)
-    known_match = known_uniques.get(known_match_key) if known_match_key else None
-    # When the catalog has no base info recorded for a matched name, still
-    # record the fact that the name itself is recognized.
-    known_unique_match = parsed["item_name"] if known_match_key else None
+    known_unique_match = _match_known_unique(
+        parsed["item_name"], parsed["rarity"], parsed["base_name"], known_uniques
+    )
 
     visual_duplicate_of, visual_duplicate_distance = (None, None)
     if kind == "image" and not duplicate and phash:

@@ -211,6 +211,20 @@ class AuditorApp:
             messagebox.showinfo("Exportação concluída", f"{count} registros exportados.")
 
     def close(self):
+        if self._import_thread and self._import_thread.is_alive():
+            # The worker is a daemon thread: closing now would kill it
+            # mid-batch. Files already processed are safe (each record is
+            # committed individually, not batched at the end), but
+            # anything still queued in this import would simply never be
+            # imported, with no further warning once the window is gone.
+            proceed = messagebox.askyesno(
+                "Importação em andamento",
+                "Uma importação ainda está em andamento. Fechar agora deixa os arquivos "
+                "restantes desse lote sem importar (o que já foi processado permanece salvo).\n\n"
+                "Fechar mesmo assim?",
+            )
+            if not proceed:
+                return
         self.conn.close()
         self.root.destroy()
 

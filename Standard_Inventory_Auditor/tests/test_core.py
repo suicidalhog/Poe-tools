@@ -1,8 +1,10 @@
 import json
 import random
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from core import (
     PerceptualHashIndex,
@@ -24,9 +26,41 @@ try:
 except ImportError:
     HAS_PIL = False
 
+try:
+    import pytesseract as _pytesseract  # noqa: F401
+    HAS_OCR = HAS_PIL and shutil.which("tesseract") is not None
+except ImportError:
+    HAS_OCR = False
+
 
 def _make_png(path: Path, fill=(10, 10, 10), size=(32, 32)):
     Image.new("RGB", size, color=fill).save(path)
+
+
+def _make_text_png(path: Path, *lines: str):
+    """A plain white image with large, high-contrast black text — easy
+    for Tesseract to read reliably in CI, used to exercise real OCR
+    instead of only mocking it."""
+    from PIL import ImageDraw, ImageFont
+
+    font = None
+    for candidate in (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ):
+        if Path(candidate).exists():
+            font = ImageFont.truetype(candidate, 28)
+            break
+    if font is None:
+        font = ImageFont.load_default()
+
+    width = max(80 * max(len(line) for line in lines), 300)
+    height = 50 * len(lines) + 20
+    image = Image.new("RGB", (width, height), color=(255, 255, 255))
+    draw = ImageDraw.Draw(image)
+    for i, line in enumerate(lines):
+        draw.text((10, 10 + i * 50), line, fill=(0, 0, 0), font=font)
+    image.save(path)
 
 
 class ParseItemTextTests(unittest.TestCase):
@@ -233,6 +267,69 @@ class TextIngestTests(unittest.TestCase):
             self.assertEqual(row2["known_unique_match"], "Mageblood")
             conn.close()
 
+    def test_known_unique_match_requires_unique_rarity(self):
+        # A Rare (or any non-Unique) item that happens to share a name
+        # with a cataloged Unique must not be flagged as "known" -- item
+        # names aren't guaranteed unique across rarities in PoE.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            catalog = load_known_uniques(
+                self._write_catalog(root, {"Mageblood": "Heavy Belt"})
+            )
+            source = root / "item.txt"
+            source.write_text("Rarity: Rare\nMageblood\nHeavy Belt", encoding="utf-8")
+            conn = connect_database(root / "db.sqlite3")
+            result = ingest_text_file(conn, source, known_uniques=catalog)
+            row = conn.execute(
+                "SELECT known_unique_match FROM records WHERE id=?", (result["id"],)
+            ).fetchone()
+            self.assertIsNone(row["known_unique_match"])
+            conn.close()
+
+    def test_known_unique_match_requires_base_to_agree_with_catalog(self):
+        # A misparsed/mis-OCR'd item with the right name but a base that
+        # doesn't match what the catalog says that unique actually is
+        # must not be flagged as confirmed.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            catalog = load_known_uniques(
+                self._write_catalog(root, {"Mageblood": "Heavy Belt"})
+            )
+            source = root / "item.txt"
+            source.write_text("Rarity: Unique\nMageblood\nCrystal Belt", encoding="utf-8")
+            conn = connect_database(root / "db.sqlite3")
+            result = ingest_text_file(conn, source, known_uniques=catalog)
+            row = conn.execute(
+                "SELECT known_unique_match FROM records WHERE id=?", (result["id"],)
+            ).fetchone()
+            self.assertIsNone(row["known_unique_match"])
+            conn.close()
+
+    def test_known_unique_match_allowed_when_catalog_has_no_base_recorded(self):
+        # A catalog entry with no base recorded (None) should still
+        # confirm the name for a Unique item, since there's nothing to
+        # compare the base against.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            catalog = load_known_uniques(
+                self._write_catalog(root, {"Mageblood": None})
+            )
+            source = root / "item.txt"
+            source.write_text("Rarity: Unique\nMageblood\nHeavy Belt", encoding="utf-8")
+            conn = connect_database(root / "db.sqlite3")
+            result = ingest_text_file(conn, source, known_uniques=catalog)
+            row = conn.execute(
+                "SELECT known_unique_match FROM records WHERE id=?", (result["id"],)
+            ).fetchone()
+            self.assertEqual(row["known_unique_match"], "Mageblood")
+            conn.close()
+
+    @staticmethod
+    def _write_catalog(root: Path, contents: dict) -> Path:
+        path = root / "known_uniques.json"
+        path.write_text(json.dumps(contents), encoding="utf-8")
+        return path
+
     def test_legacy_status_always_defaults_to_not_evaluated(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -355,6 +452,71 @@ class ImageIngestTests(unittest.TestCase):
             self.assertEqual(result["ocr_status"], "disabled")
             row = conn.execute("SELECT phash FROM records WHERE id=?", (result["id"],)).fetchone()
             self.assertIsNotNone(row["phash"])
+            conn.close()
+
+    @unittest.skipUnless(HAS_OCR, "pytesseract/Tesseract not available")
+    def test_ocr_runs_tesseract_exactly_once_per_image(self):
+        # Regression test for running recognition twice per image (once
+        # for the text, once for confidence): image_to_string must never
+        # be called now that confidence and text both come from a single
+        # image_to_data() call.
+        import pytesseract
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = root / "a.png"
+            _make_text_png(a, "Rarity: Unique", "Headhunter")
+            conn = connect_database(root / "db.sqlite3")
+            with mock.patch.object(
+                pytesseract, "image_to_string",
+                side_effect=AssertionError("image_to_string should not be called"),
+            ):
+                result = ingest_image(conn, a, use_ocr=True)
+            self.assertEqual(result["ocr_status"], "ok")
+            conn.close()
+
+    @unittest.skipUnless(HAS_OCR, "pytesseract/Tesseract not available")
+    def test_ocr_recognizes_clean_text_with_real_confidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = root / "a.png"
+            _make_text_png(a, "Rarity: Unique", "Headhunter")
+            conn = connect_database(root / "db.sqlite3")
+            result = ingest_image(conn, a, use_ocr=True)
+            self.assertEqual(result["ocr_status"], "ok")
+            # Clean, large, high-contrast text should be read with real
+            # (not "unknown"/"empty") confidence.
+            self.assertIn(result["ocr_confidence"], ("high", "medium", "low"))
+            row = conn.execute("SELECT item_text FROM records WHERE id=?", (result["id"],)).fetchone()
+            self.assertIn("Rarity", row["item_text"])
+            self.assertIn("Headhunter", row["item_text"])
+            conn.close()
+
+    @unittest.skipUnless(HAS_OCR, "pytesseract/Tesseract not available")
+    def test_ocr_confidence_handles_decimal_scores(self):
+        # Some Tesseract builds report confidence as a decimal string
+        # ("95.123596"). int() rejects that; float() must accept it so a
+        # successful read isn't mislabeled "unknown".
+        import pytesseract
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = root / "a.png"
+            _make_text_png(a, "Rarity: Unique", "Headhunter")
+            conn = connect_database(root / "db.sqlite3")
+            real_image_to_data = pytesseract.image_to_data
+
+            def fake_image_to_data(*args, **kwargs):
+                data = real_image_to_data(*args, **kwargs)
+                data["conf"] = [
+                    (f"{float(c):.6f}" if float(c) >= 0 else c) for c in data["conf"]
+                ]
+                return data
+
+            with mock.patch.object(pytesseract, "image_to_data", side_effect=fake_image_to_data):
+                result = ingest_image(conn, a, use_ocr=True)
+            self.assertEqual(result["ocr_status"], "ok")
+            self.assertIn(result["ocr_confidence"], ("high", "medium", "low"))
             conn.close()
 
 
