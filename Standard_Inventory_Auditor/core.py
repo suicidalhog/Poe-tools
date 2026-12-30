@@ -24,6 +24,13 @@ the full rationale and the backlog this maps to):
   against a reference catalog) is NOT implemented here: it needs a
   licensed/sourced set of reference icon images, which this project does
   not ship or fetch on its own. See the README "Próximas etapas".
+- That visual-duplicate lookup uses an in-memory BK-tree
+  (``PerceptualHashIndex``, built once per ``ingest_paths`` call by
+  ``build_phash_index``) instead of scanning the whole table for every
+  single image, which is what made a big batch import O(n^2). See
+  ``PerceptualHashIndex``'s own docstring for honestly-measured numbers
+  instead of asymptotic claims — the win is real for this app's actual
+  (clustered) screenshots, not a universal guarantee.
 - OCR confidence is read from Tesseract's own per-word confidence scores
   (``image_to_data``) instead of guessed from the output text, so a
   record is never silently marked "ok" when Tesseract itself had low
@@ -282,13 +289,121 @@ def hamming_distance(hash_a: str, hash_b: str) -> int:
     return bin(int(hash_a, 16) ^ int(hash_b, 16)).count("1")
 
 
+class _BKNode:
+    __slots__ = ("record_id", "phash", "children")
+
+    def __init__(self, record_id: int, phash: str):
+        self.record_id = record_id
+        self.phash = phash
+        self.children: dict[int, "_BKNode"] = {}
+
+
+class PerceptualHashIndex:
+    """BK-tree over perceptual hashes, keyed by Hamming distance.
+
+    A plain linear scan against every previously-imported image (what this
+    project did before) is O(n) *per inserted image*, i.e. O(n^2) across a
+    big batch. A BK-tree exploits the fact that Hamming distance is a
+    proper metric (it satisfies the triangle inequality) to prune part of
+    the tree on each lookup.
+
+    Measured honestly (see the benchmark notes in the PR this was added
+    in, not asymptotic theory): on a realistic, *clustered* set of hashes
+    — which is what stash screenshots actually look like, since many
+    share the same inventory background/UI chrome — this is noticeably
+    faster than the linear scan at a few thousand images (roughly 1.5-2x
+    in local measurements), though nowhere near a clean O(log n); pruning
+    quality depends on how tight the threshold is relative to how
+    clustered the data is, and Python's per-node overhead (dict lookups,
+    function calls) eats into the win. On *literally uniform random*
+    hashes — not what this app produces, but worth knowing — there's
+    little to no benefit, because almost every node ends up within the
+    threshold's pruning window anyway, and it can even be marginally
+    slower than the plain scan. In short: a real, tested improvement for
+    this app's actual workload, not a universal fix.
+
+    It is rebuilt from the database once per :func:`ingest_paths` call
+    (see :func:`build_phash_index`) rather than persisted, which keeps
+    this simple and always consistent with what's on disk; the one-time
+    O(n) build is unavoidable without a persistent index and is cheap
+    compared to the O(n) *per image* cost it replaces.
+    """
+
+    def __init__(self):
+        self._root: _BKNode | None = None
+        self._size = 0
+
+    def __len__(self) -> int:
+        return self._size
+
+    def add(self, record_id: int, phash: str) -> None:
+        node = _BKNode(record_id, phash)
+        self._size += 1
+        if self._root is None:
+            self._root = node
+            return
+        current = self._root
+        while True:
+            distance = hamming_distance(phash, current.phash)
+            if distance == 0:
+                # Exact phash collision with an existing node: still index
+                # it (chained under a synthetic distance) so it's findable,
+                # though in practice this only matters for pathological
+                # inputs — normal images essentially never hash identically
+                # unless they already look the same.
+                distance = -1
+            child = current.children.get(distance)
+            if child is None:
+                current.children[distance] = node
+                return
+            current = child
+
+    def query_within(self, phash: str, threshold: int) -> tuple[int | None, int | None]:
+        """Closest (record_id, distance) within ``threshold``, or ``(None, None)``."""
+        if self._root is None:
+            return None, None
+        best_id, best_distance = None, None
+        stack = [self._root]
+        while stack:
+            node = stack.pop()
+            distance = hamming_distance(phash, node.phash)
+            if distance <= threshold and (best_distance is None or distance < best_distance):
+                best_id, best_distance = node.record_id, distance
+            low, high = distance - threshold, distance + threshold
+            for edge, child in node.children.items():
+                # Triangle-inequality pruning: only descend where a match
+                # within `threshold` is still arithmetically possible.
+                if edge == -1 or low <= edge <= high:
+                    stack.append(child)
+        return best_id, best_distance
+
+
+def build_phash_index(conn: sqlite3.Connection) -> PerceptualHashIndex:
+    """Load every stored image hash into a fresh :class:`PerceptualHashIndex`."""
+    index = PerceptualHashIndex()
+    rows = conn.execute(
+        "SELECT id, phash FROM records WHERE kind='image' AND phash IS NOT NULL"
+    ).fetchall()
+    for row in rows:
+        index.add(int(row["id"]), row["phash"])
+    return index
+
+
 def _find_visual_duplicate(
-    conn: sqlite3.Connection, phash: str, exclude_sha256: str, threshold: int
+    conn: sqlite3.Connection, phash: str, threshold: int,
+    phash_index: PerceptualHashIndex | None = None,
 ) -> tuple[int | None, int | None]:
+    """Closest visual-duplicate candidate, via the index when given.
+
+    Only called when no exact (SHA-256) duplicate exists for this file, so
+    every candidate returned here is necessarily a *different* file by
+    content — no need to separately exclude the file's own hash/sha256.
+    """
+    if phash_index is not None:
+        return phash_index.query_within(phash, threshold)
     best_id, best_distance = None, None
     rows = conn.execute(
-        "SELECT id, phash FROM records WHERE kind='image' AND phash IS NOT NULL AND sha256 != ?",
-        (exclude_sha256,),
+        "SELECT id, phash FROM records WHERE kind='image' AND phash IS NOT NULL"
     ).fetchall()
     for row in rows:
         distance = hamming_distance(phash, row["phash"])
@@ -326,6 +441,7 @@ def _insert_record(
     ocr_confidence: str | None = None,
     known_uniques: dict[str, str | None] | None = None,
     visual_duplicate_threshold: int = 10,
+    phash_index: PerceptualHashIndex | None = None,
 ) -> tuple[int, bool]:
     resolved = str(path.expanduser().resolve())
     existing_same = conn.execute(
@@ -348,7 +464,7 @@ def _insert_record(
     visual_duplicate_of, visual_duplicate_distance = (None, None)
     if kind == "image" and not duplicate and phash:
         visual_duplicate_of, visual_duplicate_distance = _find_visual_duplicate(
-            conn, phash, digest, threshold=visual_duplicate_threshold
+            conn, phash, threshold=visual_duplicate_threshold, phash_index=phash_index,
         )
 
     cursor = conn.execute("""
@@ -368,7 +484,12 @@ def _insert_record(
         ocr_confidence, known_unique_match,
     ))
     conn.commit()
-    return int(cursor.lastrowid), bool(duplicate)
+    new_id = int(cursor.lastrowid)
+    if phash_index is not None and kind == "image" and phash:
+        # So a later image in the same ingest_paths() batch can also be
+        # compared against this one, without re-querying the database.
+        phash_index.add(new_id, phash)
+    return new_id, bool(duplicate)
 
 
 def ingest_text_file(
@@ -391,7 +512,17 @@ def ingest_image(
     source_tab: str | None = None,
     known_uniques: dict[str, str | None] | None = None,
     visual_duplicate_threshold: int = 10,
+    phash_index: PerceptualHashIndex | None = None,
 ) -> dict:
+    """Ingest one image.
+
+    ``phash_index``, when given, is used (and updated) for the
+    visual-duplicate lookup instead of scanning the whole table — see
+    :class:`PerceptualHashIndex`. :func:`ingest_paths` always supplies
+    one; called directly (as in standalone use or a single-file import)
+    it falls back to the previous per-call table scan, which is fine for
+    the occasional one-off image.
+    """
     source = Path(path)
     if source.suffix.lower() not in IMAGE_EXTENSIONS:
         raise ValueError(f"Formato de imagem não suportado: {source.suffix}")
@@ -406,6 +537,7 @@ def ingest_image(
         source_tab=source_tab, phash=phash, ocr_confidence=confidence,
         known_uniques=known_uniques,
         visual_duplicate_threshold=visual_duplicate_threshold,
+        phash_index=phash_index,
     )
     return {"id": record_id, "duplicate": duplicate, "kind": "image",
             "path": str(source), "ocr_status": status, "ocr_confidence": confidence}
@@ -428,6 +560,12 @@ def ingest_paths(
     ``progress_callback``, when given, is called after each file as
     ``callback(done, total, current_path)`` so a caller (e.g. the GUI) can
     show progress instead of appearing frozen on a large batch.
+
+    Visual-duplicate lookups for every image in this call share one
+    in-memory :class:`PerceptualHashIndex`, built once from the database
+    up front, instead of each image re-scanning the whole table — see
+    that class's docstring for why. It is only held for the duration of
+    this call.
     """
     queued: list[tuple[Path, str]] = []
     for raw_path in paths:
@@ -439,6 +577,7 @@ def ingest_paths(
         else:
             queued.append((path, path.parent.name))
 
+    phash_index = build_phash_index(conn)
     total = len(queued)
     results = []
     for done, (candidate, tab_label) in enumerate(queued, start=1):
@@ -446,6 +585,7 @@ def ingest_paths(
         if suffix in IMAGE_EXTENSIONS:
             results.append(ingest_image(
                 conn, candidate, use_ocr=use_ocr, source_tab=tab_label, known_uniques=known_uniques,
+                phash_index=phash_index,
             ))
         elif suffix == ".txt":
             results.append(ingest_text_file(

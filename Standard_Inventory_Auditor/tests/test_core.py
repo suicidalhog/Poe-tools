@@ -1,9 +1,12 @@
 import json
+import random
 import tempfile
 import unittest
 from pathlib import Path
 
 from core import (
+    PerceptualHashIndex,
+    build_phash_index,
     connect_database,
     export_csv,
     hamming_distance,
@@ -96,6 +99,72 @@ class HashingTests(unittest.TestCase):
     def test_hamming_distance_counts_differing_bits(self):
         # 0xf0 = 11110000, 0x0f = 00001111 -> 8 differing bits
         self.assertEqual(hamming_distance("f0", "0f"), 8)
+
+
+class PerceptualHashIndexTests(unittest.TestCase):
+    """The BK-tree that replaced the O(n)-per-insert linear scan.
+
+    These tests check the index on its own, against brute force, so a
+    pruning bug (returning the wrong neighbour, or missing one that's
+    within range) would show up here directly rather than only as a
+    flaky difference in ingest behaviour.
+    """
+
+    def test_empty_index_finds_nothing(self):
+        index = PerceptualHashIndex()
+        self.assertEqual(index.query_within("ff00ff00ff00ff00", 10), (None, None))
+
+    def test_finds_exact_match(self):
+        index = PerceptualHashIndex()
+        index.add(1, "aaaaaaaaaaaaaaaa")
+        record_id, distance = index.query_within("aaaaaaaaaaaaaaaa", 5)
+        self.assertEqual((record_id, distance), (1, 0))
+
+    def test_respects_threshold(self):
+        index = PerceptualHashIndex()
+        index.add(1, "0000000000000000")
+        # 0xf...f vs 0x0...0 across 16 hex digits = 64 differing bits.
+        record_id, distance = index.query_within("ffffffffffffffff", 10)
+        self.assertEqual((record_id, distance), (None, None))
+
+    def test_picks_closest_of_several_candidates(self):
+        index = PerceptualHashIndex()
+        index.add(1, "0000000000000000")  # distance 0 from query
+        index.add(2, "0000000000000003")  # distance 2 from query
+        index.add(3, "00000000000000ff")  # distance 8 from query
+        record_id, distance = index.query_within("0000000000000000", 10)
+        self.assertEqual((record_id, distance), (1, 0))
+
+    def test_matches_brute_force_search_on_random_data(self):
+        rng = random.Random(1234)
+        hashes = [f"{rng.getrandbits(64):016x}" for _ in range(200)]
+        index = PerceptualHashIndex()
+        for record_id, phash in enumerate(hashes):
+            index.add(record_id, phash)
+
+        threshold = 8
+        for _ in range(25):
+            query = f"{rng.getrandbits(64):016x}"
+            brute_force_best = min(
+                (hamming_distance(query, h) for h in hashes), default=None
+            )
+            _, index_distance = index.query_within(query, threshold)
+            if brute_force_best is not None and brute_force_best <= threshold:
+                self.assertEqual(index_distance, brute_force_best)
+            else:
+                self.assertIsNone(index_distance)
+
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
+    def test_build_phash_index_loads_existing_images_from_database(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = root / "a.png"
+            _make_png(a, fill=(12, 34, 56))
+            conn = connect_database(root / "db.sqlite3")
+            ingest_image(conn, a, use_ocr=False)
+            index = build_phash_index(conn)
+            self.assertEqual(len(index), 1)
+            conn.close()
 
 
 class TextIngestTests(unittest.TestCase):
@@ -225,6 +294,31 @@ class ImageIngestTests(unittest.TestCase):
             ).fetchone()
             self.assertIsNotNone(row["visual_duplicate_of"])
             self.assertEqual(row["visual_duplicate_distance"], 0)
+            conn.close()
+
+    def test_visual_duplicate_detected_within_a_single_batch_import(self):
+        # ingest_paths() builds one shared PerceptualHashIndex for the
+        # whole call; this exercises that the second image in the *same*
+        # batch finds the first one through that shared, incrementally
+        # updated index (not just via a fresh per-call table scan).
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tab = root / "Tab01"
+            tab.mkdir()
+            _make_png(tab / "a.png", fill=(40, 40, 40))
+            img = Image.new("RGB", (32, 32), color=(40, 40, 40))
+            img.putpixel((0, 0), (41, 40, 40))
+            img.save(tab / "b.png")
+
+            conn = connect_database(root / "db.sqlite3")
+            results = ingest_paths(conn, [tab], use_ocr=False)
+            self.assertEqual(len(results), 2)
+            second = results[1]
+            self.assertFalse(second["duplicate"])
+            row = conn.execute(
+                "SELECT visual_duplicate_of FROM records WHERE id=?", (second["id"],)
+            ).fetchone()
+            self.assertEqual(row["visual_duplicate_of"], results[0]["id"])
             conn.close()
 
     def test_visibly_different_images_are_not_flagged(self):
