@@ -12,6 +12,7 @@ from core import (
     connect_database, default_database_path, export_csv, ingest_paths, load_known_uniques,
 )
 from icon_tagging_window import IconTaggingWindow
+from craft_suggestion_window import CraftSuggestionWindow
 import price_lookup
 
 CATEGORY_LABELS = {
@@ -65,6 +66,7 @@ class AuditorApp:
         ttk.Button(toolbar, text="Catálogo de únicos (opcional)", command=self.pick_known_uniques).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Reconhecimento visual de ícones", command=self.open_icon_tagging).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Consultar preço (poe.ninja)", command=self.lookup_price_selected).pack(side="left", padx=4)
+        ttk.Button(toolbar, text="Sugestão de craft (RePoE)", command=self.open_craft_suggestion).pack(side="left", padx=4)
 
         self.ocr_enabled = tk.BooleanVar(value=True)
         ttk.Checkbutton(toolbar, text="Tentar OCR (opcional)", variable=self.ocr_enabled).pack(side="right", padx=4)
@@ -284,6 +286,25 @@ class AuditorApp:
             f"Sem nome extraído: {counts['sem_nome']}\n\n"
             "Preço estimado a partir de dados públicos do poe.ninja; nunca é garantia de venda.",
         )
+
+    def open_craft_suggestion(self):
+        selection = self.table.selection()
+        if len(selection) != 1:
+            messagebox.showwarning(
+                "Selecione exatamente um item",
+                "Selecione uma única linha na tabela (a base do item) antes de pedir sugestão de craft.",
+            )
+            return
+        record_id = int(self.table.item(selection[0], "values")[0])
+        row = self.conn.execute("SELECT base_name FROM records WHERE id=?", (record_id,)).fetchone()
+        base_name = row["base_name"] if row else None
+        if not base_name:
+            messagebox.showinfo(
+                "Sem base extraída",
+                "Este registro não tem uma base de item extraída do texto (base_name vazio).",
+            )
+            return
+        CraftSuggestionWindow(self.root, DB_PATH, base_name)
 
     def open_icon_tagging(self):
         rows = self.conn.execute("SELECT 1 FROM records WHERE kind='image' LIMIT 1").fetchone()
