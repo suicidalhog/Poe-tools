@@ -284,6 +284,34 @@ def _ocr_image(path: Path) -> tuple[str, str, str | None]:
     return text, "ok", label
 
 
+def _ahash_from_image(image, hash_size: int = 8) -> str | None:
+    """aHash of an already-opened/in-memory image (a PIL ``Image``).
+
+    Shared by the whole-screenshot hash below and by per-icon hashing in
+    ``icon_recognition.py``, so both use the exact same heuristic instead
+    of two slightly different reimplementations.
+    """
+    try:
+        from PIL import Image as _Image
+    except ImportError:
+        return None
+    try:
+        small = image.convert("L").resize((hash_size, hash_size), _Image.LANCZOS)
+        # Pillow >=13 deprecates getdata() in favor of get_flattened_data();
+        # requirements-ocr.txt only pins Pillow>=10, so support both.
+        if hasattr(small, "get_flattened_data"):
+            pixels = list(small.get_flattened_data())
+        else:
+            pixels = list(small.getdata())
+    except Exception:
+        return None
+    if not pixels:
+        return None
+    average = sum(pixels) / len(pixels)
+    bits = "".join("1" if pixel >= average else "0" for pixel in pixels)
+    return f"{int(bits, 2):0{len(pixels) // 4}x}"
+
+
 def _average_hash(path: Path, hash_size: int = 8) -> str | None:
     """Whole-image perceptual hash (aHash), used only as a soft hint.
 
@@ -301,20 +329,9 @@ def _average_hash(path: Path, hash_size: int = 8) -> str | None:
         return None
     try:
         with Image.open(path) as image:
-            small = image.convert("L").resize((hash_size, hash_size), Image.LANCZOS)
-            # Pillow >=13 deprecates getdata() in favor of get_flattened_data();
-            # requirements-ocr.txt only pins Pillow>=10, so support both.
-            if hasattr(small, "get_flattened_data"):
-                pixels = list(small.get_flattened_data())
-            else:
-                pixels = list(small.getdata())
+            return _ahash_from_image(image, hash_size=hash_size)
     except Exception:
         return None
-    if not pixels:
-        return None
-    average = sum(pixels) / len(pixels)
-    bits = "".join("1" if pixel >= average else "0" for pixel in pixels)
-    return f"{int(bits, 2):0{len(pixels) // 4}x}"
 
 
 def hamming_distance(hash_a: str, hash_b: str) -> int:

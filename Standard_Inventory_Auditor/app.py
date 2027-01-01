@@ -10,6 +10,7 @@ from pathlib import Path
 from core import (
     connect_database, default_database_path, export_csv, ingest_paths, load_known_uniques,
 )
+from icon_tagging_window import IconTaggingWindow
 
 DB_PATH = default_database_path()
 
@@ -38,6 +39,7 @@ class AuditorApp:
         ttk.Button(toolbar, text="Exportar CSV", command=self.export).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Atualizar", command=self.refresh).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Catálogo de únicos (opcional)", command=self.pick_known_uniques).pack(side="left", padx=4)
+        ttk.Button(toolbar, text="Reconhecimento visual de ícones", command=self.open_icon_tagging).pack(side="left", padx=4)
 
         self.ocr_enabled = tk.BooleanVar(value=True)
         ttk.Checkbutton(toolbar, text="Tentar OCR (opcional)", variable=self.ocr_enabled).pack(side="right", padx=4)
@@ -200,6 +202,16 @@ class AuditorApp:
                 row["known_unique_match"] or "",
             ))
         self.status.set(f"{len(rows)} registros | Banco local: {DB_PATH}")
+
+    def open_icon_tagging(self):
+        rows = self.conn.execute("SELECT 1 FROM records WHERE kind='image' LIMIT 1").fetchone()
+        if not rows:
+            messagebox.showinfo(
+                "Nenhuma screenshot importada",
+                "Importe ao menos uma screenshot (pasta ou arquivo) antes de abrir o reconhecimento de ícones.",
+            )
+            return
+        IconTaggingWindow(self.root, self.conn)
 
     def export(self):
         destination = filedialog.asksaveasfilename(
