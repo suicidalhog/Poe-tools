@@ -157,6 +157,29 @@ class EligibleModsTests(unittest.TestCase):
         self.assertEqual(stat["stat_id"], "flask_life_recovery_rate_+%")
         self.assertEqual((stat["min"], stat["max"]), (5, 10))
 
+    def test_item_level_none_does_not_filter(self):
+        # BeltFlaskLifeRecoveryRate1 (required_level 5) and IncreasedLife1
+        # (required_level 10) are both eligible on a belt; with no item
+        # level known, neither should be excluded.
+        results = cl.eligible_mods(MODS, {"belt", "default"})
+        ids = {m["mod_id"] for m in results}
+        self.assertIn("BeltFlaskLifeRecoveryRate1", ids)
+        self.assertIn("IncreasedLife1", ids)
+
+    def test_item_level_excludes_mods_whose_required_level_is_higher(self):
+        # An item level of 7 is enough for BeltFlaskLifeRecoveryRate1
+        # (required_level 5) but not for IncreasedLife1 (required_level 10).
+        results = cl.eligible_mods(MODS, {"belt", "default"}, item_level=7)
+        ids = {m["mod_id"] for m in results}
+        self.assertIn("BeltFlaskLifeRecoveryRate1", ids)
+        self.assertNotIn("IncreasedLife1", ids)
+
+    def test_item_level_exactly_at_required_level_is_eligible(self):
+        # The gate is "item level >= required_level", not a strict "<".
+        results = cl.eligible_mods(MODS, {"belt", "default"}, item_level=10)
+        ids = {m["mod_id"] for m in results}
+        self.assertIn("IncreasedLife1", ids)
+
 
 class SuggestCraftsTests(unittest.TestCase):
     def test_no_base_name(self):
@@ -186,6 +209,24 @@ class SuggestCraftsTests(unittest.TestCase):
             self.assertIn("BeltFlaskLifeRecoveryRate1", prefix_ids)
             self.assertIn("IncreasedLife1", suffix_ids)
             self.assertNotIn("AdditionalPhysicalDamageReduction1", suffix_ids)
+            self.assertIsNone(result["item_level"])
+            self.assertFalse(result["item_level_filter_applied"])
+            conn.close()
+
+    def test_item_level_narrows_results_when_given(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            calls: list[str] = []
+            result = cl.suggest_crafts(
+                conn, base_name="Leather Belt", item_level=7, fetch_fn=_fetch_factory(calls),
+            )
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["item_level"], 7)
+            self.assertTrue(result["item_level_filter_applied"])
+            prefix_ids = {m["mod_id"] for m in result["prefixes"]}
+            suffix_ids = {m["mod_id"] for m in result["suffixes"]}
+            self.assertIn("BeltFlaskLifeRecoveryRate1", prefix_ids)  # required_level 5
+            self.assertNotIn("IncreasedLife1", suffix_ids)  # required_level 10, too high
             conn.close()
 
     def test_ambiguous_base_unions_tags_and_flags_it(self):

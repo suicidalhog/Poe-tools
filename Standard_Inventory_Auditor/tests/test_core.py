@@ -70,6 +70,7 @@ class ParseItemTextTests(unittest.TestCase):
         self.assertEqual(parsed["rarity"], "Unique")
         self.assertEqual(parsed["item_name"], "Headhunter")
         self.assertEqual(parsed["base_name"], "Leather Belt")
+        self.assertEqual(parsed["item_level"], 40)
 
     def test_rare_has_separate_name_and_base(self):
         parsed = parse_item_text(
@@ -121,12 +122,27 @@ class ParseItemTextTests(unittest.TestCase):
         self.assertIsNone(parsed["item_name"])
         self.assertIsNone(parsed["base_name"])
         self.assertIsNone(parsed["item_class"])
+        self.assertIsNone(parsed["item_level"])
 
     def test_item_class_is_captured_independently_of_rarity_layout(self):
         parsed = parse_item_text(
             "Rarity: Currency\nChaos Orb\n--------\nItem Class: Stackable Currency\n--------\nStack Size: 4/10"
         )
         self.assertEqual(parsed["item_class"], "Stackable Currency")
+
+    def test_item_level_is_captured_independently_of_rarity_layout(self):
+        parsed = parse_item_text(
+            "Rarity: Rare\nDoom Cry\nSamite Gloves\n--------\nItem Level: 84\n--------\nQuality: +20%"
+        )
+        self.assertEqual(parsed["item_level"], 84)
+
+    def test_item_level_absent_is_none_not_zero(self):
+        parsed = parse_item_text("Rarity: Currency\nChaos Orb\n--------\nStack Size: 4/10")
+        self.assertIsNone(parsed["item_level"])
+
+    def test_item_level_missing_even_without_rarity_line(self):
+        parsed = parse_item_text("some garbled OCR output\nItem Level: 12\nwith no recognizable fields")
+        self.assertEqual(parsed["item_level"], 12)
 
 
 class ClassifyItemTests(unittest.TestCase):
@@ -401,6 +417,7 @@ class TextIngestTests(unittest.TestCase):
             self.assertIn("legacy_status", exported)
             self.assertIn("source_tab", exported)
             self.assertIn("item_class", exported)
+            self.assertIn("item_level", exported)
             self.assertIn("category", exported)
             self.assertIn("price_status", exported)
             conn.close()
@@ -417,6 +434,30 @@ class TextIngestTests(unittest.TestCase):
             ).fetchone()
             self.assertEqual(row["item_class"], "Stackable Currency")
             self.assertEqual(row["category"], "currency")
+            conn.close()
+
+    def test_item_level_is_stored_on_ingest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "item.txt"
+            source.write_text(
+                "Rarity: Rare\nTest Item\nTwo-Stone Ring\n--------\nItem Level: 84", encoding="utf-8",
+            )
+            conn = connect_database(root / "db.sqlite3")
+            result = ingest_text_file(conn, source)
+            row = conn.execute("SELECT item_level FROM records WHERE id=?", (result["id"],)).fetchone()
+            self.assertEqual(row["item_level"], 84)
+            conn.close()
+
+    def test_item_level_absent_is_stored_as_null(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "item.txt"
+            source.write_text("Rarity: Currency\nChaos Orb", encoding="utf-8")
+            conn = connect_database(root / "db.sqlite3")
+            result = ingest_text_file(conn, source)
+            row = conn.execute("SELECT item_level FROM records WHERE id=?", (result["id"],)).fetchone()
+            self.assertIsNone(row["item_level"])
             conn.close()
 
     def test_category_reflects_known_unique_match(self):

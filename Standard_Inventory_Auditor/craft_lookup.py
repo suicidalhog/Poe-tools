@@ -25,6 +25,19 @@ sugestão de preço / craft" section for the full rationale):
   how *likely* it is relative to every other eligible mod, how the
   current league's mod pool restricts things, or about fossils/essences
   that could change the pool entirely.
+- When the item's level is known (``Item Level: N`` parsed from the
+  clipboard text -- see ``core.parse_item_text``), mods whose
+  ``required_level`` exceeds it are dropped entirely rather than just
+  noted. This is *not* the same kind of "possible, but who knows how
+  likely" judgment call as spawn weight: a mod's ``required_level`` is
+  a hard, deterministic item-level gate in PoE's own crafting system
+  (not a character level, despite the field's name reading that way at
+  a glance) -- an item below that level genuinely cannot roll the mod,
+  full stop, so excluding it is removing something that is not in the
+  distribution at all, not hiding something uncertain. When the item
+  level isn't known (parsing failed, or the pasted text was
+  incomplete), no such filtering happens and every technically-possible
+  mod is shown instead, same as before.
 
 Data source -- RePoE (https://github.com/brather1ng/RePoE): data mined
 from the game's own files via PyPoE, **never vendored into this repo**.
@@ -214,8 +227,13 @@ def _is_mod_eligible(mod: dict, base_tags: set[str]) -> int | None:
     return best
 
 
-def eligible_mods(mods: dict, base_tags: set[str]) -> list[dict]:
+def eligible_mods(mods: dict, base_tags: set[str], *, item_level: int | None = None) -> list[dict]:
     """Return every prefix/suffix mod eligible on a base with ``base_tags``.
+
+    When ``item_level`` is given, mods whose ``required_level`` exceeds
+    it are excluded -- this is a hard item-level gate in PoE's crafting
+    system, not a "maybe" (see the module docstring). When
+    ``item_level`` is ``None``, no such filtering happens.
 
     Each result dict: ``mod_id``, ``name``, ``generation_type``
     ("prefix"/"suffix"), ``required_level``, ``spawn_weight`` (the
@@ -236,11 +254,14 @@ def eligible_mods(mods: dict, base_tags: set[str]) -> list[dict]:
         weight = _is_mod_eligible(mod, base_tags)
         if weight is None:
             continue
+        required_level = mod.get("required_level", 0)
+        if item_level is not None and required_level > item_level:
+            continue
         results.append({
             "mod_id": mod_id,
             "name": mod.get("name") or "",
             "generation_type": mod["generation_type"],
-            "required_level": mod.get("required_level", 0),
+            "required_level": required_level,
             "spawn_weight": weight,
             "groups": mod.get("groups", []),
             "stats": [
@@ -253,10 +274,16 @@ def eligible_mods(mods: dict, base_tags: set[str]) -> list[dict]:
 
 
 def suggest_crafts(
-    conn: sqlite3.Connection, *, base_name: str | None,
+    conn: sqlite3.Connection, *, base_name: str | None, item_level: int | None = None,
     fetch_fn: Callable[[str], dict] | None = None, force_refresh: bool = False,
 ) -> dict:
     """Suggest possible prefix/suffix affixes for an item base.
+
+    ``item_level``, when given, excludes mods whose ``required_level``
+    exceeds it (a hard gate, not a "maybe" -- see ``eligible_mods``).
+    Leave it ``None`` when the item's level isn't known; the result
+    says whether the filter was applied so callers never have to guess
+    from the mod counts alone.
 
     Always returns a dict with a ``status`` key:
 
@@ -270,6 +297,9 @@ def suggest_crafts(
       lists are the *union* of mods eligible on any matching variant,
       which can overstate what's possible on the specific item you
       have. ``candidate_count`` says how many base entries were unioned.
+      ``item_level`` echoes the value passed in and
+      ``item_level_filter_applied`` is ``True`` only when it was not
+      ``None`` (i.e. the lists above have already been narrowed by it).
     """
     if not base_name:
         return {"status": "sem_base"}
@@ -281,11 +311,13 @@ def suggest_crafts(
     for entry in found["candidates"]:
         base_tags.update(entry.get("tags", []))
     mods = get_dataset(conn, "mods", fetch_fn=fetch_fn, force_refresh=force_refresh)
-    all_mods = eligible_mods(mods, base_tags)
+    all_mods = eligible_mods(mods, base_tags, item_level=item_level)
     return {
         "status": "ok",
         "ambiguous": found["ambiguous"],
         "candidate_count": len(found["candidates"]),
+        "item_level": item_level,
+        "item_level_filter_applied": item_level is not None,
         "prefixes": [m for m in all_mods if m["generation_type"] == "prefix"],
         "suffixes": [m for m in all_mods if m["generation_type"] == "suffix"],
     }

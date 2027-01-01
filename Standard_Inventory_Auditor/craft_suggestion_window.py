@@ -23,10 +23,11 @@ _STATUS_LABELS = {
 
 
 class CraftSuggestionWindow(tk.Toplevel):
-    def __init__(self, master, db_path, base_name: str | None):
+    def __init__(self, master, db_path, base_name: str | None, item_level: int | None = None):
         super().__init__(master)
         self.db_path = db_path
         self.base_name = base_name
+        self.item_level = item_level
         self.title(f"Sugestão de craft — {base_name or '(sem nome)'}")
         self.geometry("720x560")
         self._progress_queue: "queue.Queue[tuple]" = queue.Queue()
@@ -77,13 +78,16 @@ class CraftSuggestionWindow(tk.Toplevel):
         self.prefix_list.delete(0, "end")
         self.suffix_list.delete(0, "end")
         base_name = self.base_name
+        item_level = self.item_level
         db_path = self.db_path
 
         def worker():
             try:
                 worker_conn = connect_database(db_path)
                 try:
-                    result = cl.suggest_crafts(worker_conn, base_name=base_name, force_refresh=force_refresh)
+                    result = cl.suggest_crafts(
+                        worker_conn, base_name=base_name, item_level=item_level, force_refresh=force_refresh,
+                    )
                 finally:
                     worker_conn.close()
                 self._progress_queue.put(("done", result))
@@ -118,8 +122,12 @@ class CraftSuggestionWindow(tk.Toplevel):
                 "nome -- a lista abaixo é a união dos mods possíveis em qualquer uma delas, o que "
                 "pode incluir mais do que é possível na sua base específica.)"
             )
+        if result["item_level_filter_applied"]:
+            level_note = f" Filtrado por Item Level {result['item_level']} (mods acima desse nível já excluídos)."
+        else:
+            level_note = " Nível do item não detectado -- lista NÃO filtrada por nível (pode incluir mods que seu item ainda não alcança)."
         self.status.set(
-            f"{len(result['prefixes'])} prefixos e {len(result['suffixes'])} sufixos possíveis.{note}"
+            f"{len(result['prefixes'])} prefixos e {len(result['suffixes'])} sufixos possíveis.{level_note}{note}"
         )
         for mod in result["prefixes"]:
             self.prefix_list.insert("end", _format_mod(mod))

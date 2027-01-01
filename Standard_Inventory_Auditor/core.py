@@ -53,6 +53,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import os
+import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -77,6 +78,7 @@ _NEW_COLUMNS: dict[str, str] = {
     "price_divine": "REAL",
     "price_status": "TEXT",
     "price_checked_at": "TEXT",
+    "item_level": "INTEGER",
 }
 
 # Rarities whose clipboard text does not have a distinct "base type" line
@@ -148,7 +150,7 @@ def sha256_file(path: str | Path, chunk_size: int = 1024 * 1024) -> str:
     return digest.hexdigest()
 
 
-def parse_item_text(text: str) -> dict[str, str | None]:
+def parse_item_text(text: str) -> dict[str, str | int | None]:
     """Parse PoE's Ctrl+C clipboard export for a single item.
 
     The layout right after the ``Rarity:`` line depends on the rarity:
@@ -167,6 +169,19 @@ def parse_item_text(text: str) -> dict[str, str | None]:
     lines = [line.strip() for line in text.replace("\r", "").split("\n")]
     lines = [line for line in lines if line and not set(line) <= {"-", "="}]
 
+    # "Item Level: 84" is its own metadata line regardless of rarity/layout,
+    # and is what gates which crafting mods can actually roll on an item (see
+    # craft_lookup.py) -- extracted independently of the rarity-based parsing
+    # below so it's never lost even when the rest of the layout can't be
+    # determined.
+    item_level = None
+    for line in lines:
+        if line.lower().startswith("item level:"):
+            match = re.search(r"\d+", line)
+            if match:
+                item_level = int(match.group())
+            break
+
     rarity = None
     item_class = None
     rarity_index = None
@@ -179,7 +194,10 @@ def parse_item_text(text: str) -> dict[str, str | None]:
             item_class = line.split(":", 1)[1].strip()
 
     if rarity is None or rarity_index is None:
-        return {"rarity": None, "item_name": None, "base_name": None, "item_class": item_class}
+        return {
+            "rarity": None, "item_name": None, "base_name": None,
+            "item_class": item_class, "item_level": item_level,
+        }
 
     rarity_lower = rarity.lower()
 
@@ -213,7 +231,10 @@ def parse_item_text(text: str) -> dict[str, str | None]:
         else:
             base = item_class
 
-    return {"rarity": rarity, "item_name": title, "base_name": base, "item_class": item_class}
+    return {
+        "rarity": rarity, "item_name": title, "base_name": base,
+        "item_class": item_class, "item_level": item_level,
+    }
 
 
 def _is_valid_tesseract_conf(value) -> bool:
@@ -595,8 +616,9 @@ def _insert_record(
             imported_at, kind, path, filename, sha256, duplicate_of,
             rarity, item_name, base_name, item_text, ocr_status,
             source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
-            ocr_confidence, known_unique_match, legacy_status, item_class, category
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_evaluated', ?, ?)
+            ocr_confidence, known_unique_match, legacy_status, item_class, category,
+            item_level
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_evaluated', ?, ?, ?)
     """, (
         datetime.now(timezone.utc).isoformat(timespec="seconds"),
         kind, resolved, path.name, digest,
@@ -605,6 +627,7 @@ def _insert_record(
         item_text, ocr_status,
         source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
         ocr_confidence, known_unique_match, parsed["item_class"], category,
+        parsed["item_level"],
     ))
     conn.commit()
     new_id = int(cursor.lastrowid)
@@ -724,7 +747,7 @@ def ingest_paths(
 def export_csv(conn: sqlite3.Connection, destination: str | Path) -> int:
     rows = conn.execute("""
         SELECT id, imported_at, kind, filename, path, sha256, duplicate_of,
-               rarity, item_name, base_name, item_class, category, ocr_status, ocr_confidence,
+               rarity, item_name, base_name, item_class, item_level, category, ocr_status, ocr_confidence,
                source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
                known_unique_match, legacy_status, price_chaos, price_divine,
                price_status, price_checked_at, item_text

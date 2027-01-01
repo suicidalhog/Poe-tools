@@ -298,15 +298,18 @@ class AuditorApp:
             )
             return
         record_id = int(self.table.item(selection[0], "values")[0])
-        row = self.conn.execute("SELECT base_name FROM records WHERE id=?", (record_id,)).fetchone()
+        row = self.conn.execute(
+            "SELECT base_name, item_level FROM records WHERE id=?", (record_id,)
+        ).fetchone()
         base_name = row["base_name"] if row else None
+        item_level = row["item_level"] if row else None
         if not base_name:
             messagebox.showinfo(
                 "Sem base extraída",
                 "Este registro não tem uma base de item extraída do texto (base_name vazio).",
             )
             return
-        CraftSuggestionWindow(self.root, DB_PATH, base_name)
+        CraftSuggestionWindow(self.root, DB_PATH, base_name, item_level)
 
     def open_currency_converter(self):
         CurrencyConverterWindow(self.root, DB_PATH)
