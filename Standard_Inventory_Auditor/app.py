@@ -13,6 +13,7 @@ from core import (
 )
 from icon_tagging_window import IconTaggingWindow
 from craft_suggestion_window import CraftSuggestionWindow
+from currency_converter_window import CurrencyConverterWindow
 import price_lookup
 
 CATEGORY_LABELS = {
@@ -67,6 +68,7 @@ class AuditorApp:
         ttk.Button(toolbar, text="Reconhecimento visual de ícones", command=self.open_icon_tagging).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Consultar preço (poe.ninja)", command=self.lookup_price_selected).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Sugestão de craft (RePoE)", command=self.open_craft_suggestion).pack(side="left", padx=4)
+        ttk.Button(toolbar, text="Conversor de moeda (poe.ninja)", command=self.open_currency_converter).pack(side="left", padx=4)
 
         self.ocr_enabled = tk.BooleanVar(value=True)
         ttk.Checkbutton(toolbar, text="Tentar OCR (opcional)", variable=self.ocr_enabled).pack(side="right", padx=4)
@@ -305,6 +307,9 @@ class AuditorApp:
             )
             return
         CraftSuggestionWindow(self.root, DB_PATH, base_name)
+
+    def open_currency_converter(self):
+        CurrencyConverterWindow(self.root, DB_PATH)
 
     def open_icon_tagging(self):
         rows = self.conn.execute("SELECT 1 FROM records WHERE kind='image' LIMIT 1").fetchone()

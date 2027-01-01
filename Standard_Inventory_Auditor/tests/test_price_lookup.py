@@ -42,6 +42,34 @@ MULTI_VARIANT_PAYLOAD = {
 }
 
 
+# Mirrors the real poe.ninja shape verified live while building
+# convert_currency: Chaos Orb itself is never a line (everything else is
+# already priced in chaos), and real lines also carry pay/receive
+# fields -- included here to make sure convert_currency ignores them
+# rather than accidentally depending on their presence.
+REALISTIC_CURRENCY_PAYLOAD = {
+    "lines": [
+        {
+            "currencyTypeName": "Divine Orb", "chaosEquivalent": 556.8,
+            "pay": {"value": 0.001796}, "receive": {"value": 750.0},
+        },
+        {
+            "currencyTypeName": "Exalted Orb", "chaosEquivalent": 17.77,
+            "pay": {"value": 0.02453}, "receive": {"value": 17.77},
+        },
+    ],
+    "currencyDetails": [],
+}
+
+FRAGMENT_PAYLOAD = {
+    "lines": [
+        {"currencyTypeName": "Sacrifice Fragment", "chaosEquivalent": 2.5},
+    ],
+}
+
+EMPTY_PAYLOAD = {"lines": []}
+
+
 def _fake_fetch_factory(payload_by_url_fragment: dict[str, dict], calls: list):
     def fetch(url: str) -> dict:
         calls.append(url)
@@ -178,6 +206,102 @@ class SuggestPriceTests(unittest.TestCase):
             result = pl.get_overview(conn, "Standard", "currency", "Currency", fetch_fn=fetch)
             self.assertEqual(len(calls), 1)
             self.assertEqual(result, CURRENCY_PAYLOAD)
+            conn.close()
+
+
+def _convert_fetch_factory(calls: list):
+    def fetch(url: str) -> dict:
+        calls.append(url)
+        if "type=Fragment" in url:
+            return FRAGMENT_PAYLOAD
+        if "type=Currency" in url:
+            return REALISTIC_CURRENCY_PAYLOAD
+        raise AssertionError(f"unexpected URL: {url}")
+    return fetch
+
+
+class ConvertCurrencyTests(unittest.TestCase):
+    def test_missing_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = pl.convert_currency(conn, from_name="", to_name="Divine Orb")
+            self.assertEqual(result["status"], "sem_dado")
+            conn.close()
+
+    def test_chaos_orb_is_special_cased_since_it_has_no_line_of_its_own(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            calls: list[str] = []
+            result = pl.convert_currency(
+                conn, from_name="Chaos Orb", to_name="Divine Orb", amount=556.8,
+                fetch_fn=_convert_fetch_factory(calls),
+            )
+            self.assertEqual(result["status"], "ok")
+            self.assertAlmostEqual(result["amount_out"], 1.0, places=6)
+            conn.close()
+
+    def test_two_currencies_cross_rate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            calls: list[str] = []
+            result = pl.convert_currency(
+                conn, from_name="Divine Orb", to_name="Exalted Orb", amount=2,
+                fetch_fn=_convert_fetch_factory(calls),
+            )
+            self.assertEqual(result["status"], "ok")
+            # 2 divine * (556.8 chaos/divine) / (17.77 chaos/exalted)
+            expected = 2 * 556.8 / 17.77
+            self.assertAlmostEqual(result["amount_out"], expected, places=4)
+            self.assertEqual(result["from"]["matched_name"], "Divine Orb")
+            self.assertEqual(result["to"]["matched_name"], "Exalted Orb")
+            conn.close()
+
+    def test_result_never_uses_pay_or_receive_fields(self):
+        # Sanity check against the known-inconsistent pay/receive data:
+        # the cross-rate must come only from chaosEquivalent.
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = pl.convert_currency(
+                conn, from_name="Exalted Orb", to_name="Divine Orb",
+                fetch_fn=_convert_fetch_factory([]),
+            )
+            self.assertEqual(result["status"], "ok")
+            expected = 17.77 / 556.8  # chaosEquivalent ratio only
+            self.assertAlmostEqual(result["amount_out"], expected, places=6)
+            conn.close()
+
+    def test_falls_back_to_fragment_type_when_not_in_currency(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            calls: list[str] = []
+            result = pl.convert_currency(
+                conn, from_name="Sacrifice Fragment", to_name="Divine Orb",
+                fetch_fn=_convert_fetch_factory(calls),
+            )
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["from"]["matched_name"], "Sacrifice Fragment")
+            conn.close()
+
+    def test_not_found(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = pl.convert_currency(
+                conn, from_name="Not A Real Currency", to_name="Divine Orb",
+                fetch_fn=_convert_fetch_factory([]),
+            )
+            self.assertEqual(result["status"], "nao_encontrado")
+            self.assertEqual(result["missing"], ["from"])
+            conn.close()
+
+    def test_both_not_found(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = pl.convert_currency(
+                conn, from_name="Nope A", to_name="Nope B",
+                fetch_fn=_convert_fetch_factory([]),
+            )
+            self.assertEqual(result["status"], "nao_encontrado")
+            self.assertEqual(set(result["missing"]), {"from", "to"})
             conn.close()
 
 

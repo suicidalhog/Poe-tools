@@ -252,3 +252,76 @@ def suggest_price(
     if match is None:
         return {"status": "nao_encontrado", "league": league, "poe_ninja_type": type_}
     return {"status": "ok", "league": league, "poe_ninja_type": type_, **match}
+
+
+_CHAOS_ORB_NAME = "chaos orb"
+
+
+def _chaos_equivalent(conn: sqlite3.Connection, name: str, league: str, fetch_fn) -> dict | None:
+    """Return ``{"chaos_value": ..., "matched_name": ...}`` for a currency/fragment name, or None.
+
+    Chaos Orb itself is never listed as a line in poe.ninja's currency
+    overview (everything else there is already priced *in* Chaos Orbs),
+    so it's special-cased to a trivial 1:1 rather than looked up.
+    """
+    if name.strip().lower() == _CHAOS_ORB_NAME:
+        return {"chaos_value": 1.0, "matched_name": "Chaos Orb"}
+    for type_ in ("Currency", "Fragment"):
+        payload = get_overview(conn, league, "currency", type_, fetch_fn=fetch_fn)
+        match = _find_currency_price(payload, name)
+        if match is not None:
+            return match
+    return None
+
+
+def convert_currency(
+    conn: sqlite3.Connection, *, from_name: str | None, to_name: str | None,
+    amount: float = 1.0, league: str = DEFAULT_LEAGUE, fetch_fn: Callable[[str], dict] | None = None,
+) -> dict:
+    """Convert an amount of one currency/fragment into another, by current market reference price.
+
+    This is deliberately **just a reference conversion**, not a flip/
+    arbitrage finder. poe.ninja's currency overview also exposes
+    per-currency ``pay``/``receive`` (bid/ask-like) fields, which a real
+    arbitrage calculation would need -- but poe.ninja's own docs don't
+    define their exact unit or relationship to ``chaosEquivalent``
+    (confirmed by reading the docs page directly), and a live check
+    against real data found a case where inverting ``pay.value`` did
+    *not* reproduce ``chaosEquivalent`` for one currency even though it
+    did for another. Rather than ship arbitrage math built on a
+    relationship that doesn't hold consistently in the one documented
+    source available, this only ever uses ``chaosEquivalent`` (which
+    poe.ninja does document, as "Estimated value in Chaos Orbs") for
+    both currencies and reports a simple cross-rate. It does not
+    account for the bid/ask spread, trade fees (PoE trading itself has
+    none), or listing liquidity -- never treat the result as a
+    guaranteed or even a realistic flip profit.
+
+    Always returns a dict with a ``status`` key:
+
+    - ``"sem_dado"``: one or both currency names are empty.
+    - ``"nao_encontrado"``: one or both names don't match any known
+      currency/fragment for this league (``missing`` names which).
+    - ``"ok"``: ``amount_out``, plus each side's matched name and
+      ``chaos_equivalent``, are populated.
+    """
+    if not from_name or not to_name:
+        return {"status": "sem_dado"}
+    from_match = _chaos_equivalent(conn, from_name, league, fetch_fn)
+    to_match = _chaos_equivalent(conn, to_name, league, fetch_fn)
+    if from_match is None or to_match is None:
+        missing = []
+        if from_match is None:
+            missing.append("from")
+        if to_match is None:
+            missing.append("to")
+        return {"status": "nao_encontrado", "missing": missing}
+    rate = from_match["chaos_value"] / to_match["chaos_value"]
+    return {
+        "status": "ok",
+        "league": league,
+        "amount_in": amount,
+        "amount_out": amount * rate,
+        "from": from_match,
+        "to": to_match,
+    }
