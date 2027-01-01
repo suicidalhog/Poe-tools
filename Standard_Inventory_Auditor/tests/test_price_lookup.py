@@ -69,6 +69,43 @@ FRAGMENT_PAYLOAD = {
 
 EMPTY_PAYLOAD = {"lines": []}
 
+# Mirrors the real poe.ninja "exchange/current/overview" shape (verified
+# live against league=Standard while wiring up essence/fossil/oil/scarab/
+# divination-card pricing): values live in "lines" keyed by an opaque id,
+# resolved to a display name through the separate "items" list, with
+# "core.primary" naming which currency "primaryValue" is expressed in.
+EXCHANGE_ESSENCE_PAYLOAD = {
+    "core": {"primary": "chaos", "secondary": "divine", "rates": {"divine": 0.0013}},
+    "items": [{"id": "deafening-essence-of-greed", "name": "Deafening Essence of Greed", "category": "Essence"}],
+    "lines": [{"id": "deafening-essence-of-greed", "primaryValue": 19.57}],
+}
+
+EXCHANGE_FOSSIL_PAYLOAD = {
+    "core": {"primary": "chaos"},
+    "items": [{"id": "bound-fossil", "name": "Bound Fossil"}],
+    "lines": [{"id": "bound-fossil", "primaryValue": 10}],
+}
+
+EXCHANGE_OIL_PAYLOAD = {
+    "core": {"primary": "chaos"},
+    "items": [{"id": "golden-oil", "name": "Golden Oil"}],
+    "lines": [{"id": "golden-oil", "primaryValue": 3.5}],
+}
+
+EXCHANGE_SCARAB_PAYLOAD = {
+    "core": {"primary": "chaos"},
+    "items": [{"id": "rusted-abyss-scarab", "name": "Rusted Abyss Scarab"}],
+    "lines": [{"id": "rusted-abyss-scarab", "primaryValue": 1.2}],
+}
+
+EXCHANGE_DIVINATION_PAYLOAD = {
+    "core": {"primary": "chaos"},
+    "items": [{"id": "the-doctor", "name": "The Doctor"}],
+    "lines": [{"id": "the-doctor", "primaryValue": 3000}],
+}
+
+EXCHANGE_EMPTY_PAYLOAD = {"core": {"primary": "chaos"}, "items": [], "lines": []}
+
 
 def _fake_fetch_factory(payload_by_url_fragment: dict[str, dict], calls: list):
     def fetch(url: str) -> dict:
@@ -106,6 +143,32 @@ class ClassifySourceAndTypeTests(unittest.TestCase):
 
     def test_unrecognized_item_class_is_unmapped(self):
         self.assertIsNone(pl.classify_source_and_type("Rare", "Some Totally Unknown Class"))
+
+    def test_divination_card_routes_to_exchange_by_rarity(self):
+        # Divination Card is its own Rarity; item_class isn't a reliable
+        # signal for it, so this must not depend on it being passed.
+        self.assertEqual(pl.classify_source_and_type("Divination Card", None), ("exchange", "DivinationCard"))
+
+
+class FindExchangePriceTests(unittest.TestCase):
+    def test_matches_by_name_through_the_items_indirection(self):
+        match = pl._find_exchange_price(EXCHANGE_FOSSIL_PAYLOAD, "bound fossil")
+        self.assertEqual(match["chaos_value"], 10)
+        self.assertEqual(match["matched_name"], "Bound Fossil")
+
+    def test_no_matching_item_name(self):
+        self.assertIsNone(pl._find_exchange_price(EXCHANGE_EMPTY_PAYLOAD, "Anything"))
+
+    def test_wrong_primary_currency_is_treated_as_not_found(self):
+        # If poe.ninja ever quoted this in a currency other than chaos,
+        # treating primaryValue as a chaos value would be silently wrong
+        # -- must report "not found" instead of mislabeling it.
+        payload = {
+            "core": {"primary": "divine"},
+            "items": [{"id": "x", "name": "Some Item"}],
+            "lines": [{"id": "x", "primaryValue": 5}],
+        }
+        self.assertIsNone(pl._find_exchange_price(payload, "Some Item"))
 
 
 class SuggestPriceTests(unittest.TestCase):
@@ -187,6 +250,128 @@ class SuggestPriceTests(unittest.TestCase):
             pl.get_overview(conn, "Standard", "currency", "Currency", fetch_fn=fetch)
             pl.get_overview(conn, "Standard", "currency", "Currency", fetch_fn=fetch, force_refresh=True)
             self.assertEqual(len(calls), 2)
+            conn.close()
+
+    def test_divination_card_routes_directly_to_exchange(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            calls: list[str] = []
+            fetch = _fake_fetch_factory({"type=DivinationCard": EXCHANGE_DIVINATION_PAYLOAD}, calls)
+            result = pl.suggest_price(
+                conn, rarity="Divination Card", item_name="The Doctor", item_class=None, fetch_fn=fetch,
+            )
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["chaos_value"], 3000)
+            self.assertEqual(result["poe_ninja_source"], "exchange")
+            self.assertEqual(result["poe_ninja_type"], "DivinationCard")
+            self.assertEqual(len(calls), 1)
+            conn.close()
+
+    def test_essence_found_via_exchange_fallback_after_currency_miss(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            calls: list[str] = []
+            fetch = _fake_fetch_factory({
+                "currency/overview": CURRENCY_PAYLOAD,  # only has Chaos/Divine Orb -- a miss
+                "type=Essence": EXCHANGE_ESSENCE_PAYLOAD,
+            }, calls)
+            result = pl.suggest_price(
+                conn, rarity="Currency", item_name="Deafening Essence of Greed",
+                item_class="Stackable Currency", fetch_fn=fetch,
+            )
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["chaos_value"], 19.57)
+            self.assertEqual(result["poe_ninja_source"], "exchange")
+            self.assertEqual(result["poe_ninja_type"], "Essence")
+            self.assertEqual(len(calls), 2)  # Currency (miss), then Essence (hit) -- Fossil/Oil never tried
+            conn.close()
+
+    def test_fossil_found_via_exchange_fallback_when_essence_also_misses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            calls: list[str] = []
+            fetch = _fake_fetch_factory({
+                "currency/overview": CURRENCY_PAYLOAD,
+                "type=Essence": EXCHANGE_EMPTY_PAYLOAD,
+                "type=Fossil": EXCHANGE_FOSSIL_PAYLOAD,
+            }, calls)
+            result = pl.suggest_price(
+                conn, rarity="Currency", item_name="Bound Fossil",
+                item_class="Stackable Currency", fetch_fn=fetch,
+            )
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["poe_ninja_type"], "Fossil")
+            self.assertEqual(result["chaos_value"], 10)
+            self.assertEqual(len(calls), 3)  # Currency, Essence (miss), Fossil (hit) -- Oil never tried
+            conn.close()
+
+    def test_oil_found_via_exchange_fallback_as_last_resort(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            calls: list[str] = []
+            fetch = _fake_fetch_factory({
+                "currency/overview": CURRENCY_PAYLOAD,
+                "type=Essence": EXCHANGE_EMPTY_PAYLOAD,
+                "type=Fossil": EXCHANGE_EMPTY_PAYLOAD,
+                "type=Oil": EXCHANGE_OIL_PAYLOAD,
+            }, calls)
+            result = pl.suggest_price(
+                conn, rarity="Currency", item_name="Golden Oil",
+                item_class="Stackable Currency", fetch_fn=fetch,
+            )
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["poe_ninja_type"], "Oil")
+            self.assertEqual(len(calls), 4)
+            conn.close()
+
+    def test_stackable_currency_not_found_anywhere_tries_every_fallback_then_gives_up(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            calls: list[str] = []
+            fetch = _fake_fetch_factory({
+                "currency/overview": CURRENCY_PAYLOAD,
+                "type=Essence": EXCHANGE_EMPTY_PAYLOAD,
+                "type=Fossil": EXCHANGE_EMPTY_PAYLOAD,
+                "type=Oil": EXCHANGE_EMPTY_PAYLOAD,
+            }, calls)
+            result = pl.suggest_price(
+                conn, rarity="Currency", item_name="Not A Real Currency Item",
+                item_class="Stackable Currency", fetch_fn=fetch,
+            )
+            self.assertEqual(result["status"], "nao_encontrado")
+            self.assertEqual(len(calls), 4)
+            conn.close()
+
+    def test_scarab_found_via_exchange_fallback_after_fragment_miss(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            calls: list[str] = []
+            fetch = _fake_fetch_factory({
+                "currency/overview": FRAGMENT_PAYLOAD,  # real map fragments, no scarabs
+                "type=Scarab": EXCHANGE_SCARAB_PAYLOAD,
+            }, calls)
+            result = pl.suggest_price(
+                conn, rarity="Currency", item_name="Rusted Abyss Scarab",
+                item_class="Map Fragments", fetch_fn=fetch,
+            )
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["poe_ninja_type"], "Scarab")
+            self.assertEqual(result["chaos_value"], 1.2)
+            self.assertEqual(len(calls), 2)
+            conn.close()
+
+    def test_genuine_fragment_never_triggers_scarab_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            calls: list[str] = []
+            fetch = _fake_fetch_factory({"currency/overview": FRAGMENT_PAYLOAD}, calls)
+            result = pl.suggest_price(
+                conn, rarity="Currency", item_name="Sacrifice Fragment",
+                item_class="Map Fragments", fetch_fn=fetch,
+            )
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["poe_ninja_source"], "currency")
+            self.assertEqual(len(calls), 1)  # matched immediately -- Scarab exchange catalog never tried
             conn.close()
 
     def test_cache_expires_after_the_configured_window(self):

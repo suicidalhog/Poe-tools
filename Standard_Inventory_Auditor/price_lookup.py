@@ -26,12 +26,36 @@ What this does NOT do:
   rares are valued case-by-case by players based on their specific
   rolled mods, which this project does not attempt to evaluate.
 - It does not cover every item class yet. ``ITEM_CLASS_TO_TYPE`` below
-  is deliberately short: divination cards, cluster jewels, relics,
-  tinctures, essences, fossils, scarabs and oils are priced through a
-  *different* poe.ninja endpoint (the exchange overview, not the stash
-  item overview used here) with a different value unit, and are not
-  wired up yet -- looking one of those up returns "tipo_nao_mapeado",
-  not a guess.
+  is deliberately short: cluster jewels, relics and tinctures aren't
+  wired up -- looking one of those up returns "tipo_nao_mapeado", not a
+  guess. Divination cards, essences, fossils, oils and scarabs *are*
+  covered (see ``_EXCHANGE_ITEM_CLASS_FALLBACKS`` and
+  ``classify_source_and_type`` below), through poe.ninja's separate
+  "exchange" overview endpoint -- which uses a different payload shape
+  (``items``/``lines`` keyed by an opaque id, value in
+  ``lines[].primaryValue``) than the stash overview used for
+  currency/fragments/items above. That field is documented by
+  poe.ninja itself as "the price, expressed in the primary reference
+  currency (see core.primary)" -- confirmed against a live response
+  that ``core.primary`` is ``"chaos"`` for these categories in the
+  Standard league, which is what lets this module treat it the same
+  way as ``chaosEquivalent`` elsewhere in this file. ``_find_exchange_price``
+  double-checks ``core.primary == "chaos"`` on every lookup rather than
+  assuming it, and reports "not found" instead of mislabeling a value
+  in some other currency as chaos if that ever isn't true.
+
+  Essences, fossils and oils all share the exact same in-game
+  "Item Class: Stackable Currency" as plain currency (confirmed against
+  RePoE's real base_items.min.json while wiring this up -- e.g. a
+  Chaos Orb and a Glyphic Fossil report the identical item_class), and
+  scarabs share "Item Class: Map Fragments" with genuine map fragments
+  (Sirus', Maven's, etc.) the same way. The item_class alone can't
+  distinguish them, so rather than guess from the item's name, this
+  module tries the already-mapped catalog first (plain
+  Currency/Fragment) and only falls back to the exchange-overview
+  categories that can share that item_class when the first lookup
+  comes back "not found" -- every step is a real, verifiable catalog
+  lookup, never a name-pattern heuristic.
 """
 from __future__ import annotations
 
@@ -82,19 +106,44 @@ UNIQUE_ONLY_TYPES = {"UniqueWeapon", "UniqueArmour", "UniqueAccessory", "UniqueF
 _CURRENCY_ITEM_CLASSES = {"currency", "stackable currency"}
 _FRAGMENT_ITEM_CLASSES = {"map fragments"}
 _MAP_ITEM_CLASSES = {"maps"}
+_DIVINATION_CARD_RARITY = "divination card"
+
+# poe.ninja's separate "exchange" overview endpoint (see module docstring).
+# Keyed by the *in-game* item_class that this module already routes
+# elsewhere (plain currency / map fragments) -- these are only tried as a
+# fallback when the primary lookup for that item_class comes back
+# "not found", since essences/fossils/oils/scarabs share that exact
+# item_class with ordinary currency/fragments and can't be told apart from
+# item_class alone.
+_EXCHANGE_ITEM_CLASS_FALLBACKS: dict[str, list[str]] = {
+    "stackable currency": ["Essence", "Fossil", "Oil"],
+    "map fragments": ["Scarab"],
+}
 
 
 def classify_source_and_type(rarity: str | None, item_class: str | None) -> tuple[str, str] | None:
     """Return ``(source, type)`` for poe.ninja, or ``None`` if unmapped.
 
-    ``source`` is ``"currency"`` (stash/current/currency/overview) or
-    ``"item"`` (stash/current/item/overview). Never guesses: an
-    unrecognized item_class/rarity combination returns ``None`` rather
-    than picking the closest-looking type.
+    ``source`` is ``"currency"`` (stash/current/currency/overview),
+    ``"item"`` (stash/current/item/overview), or ``"exchange"``
+    (exchange/current/overview). Never guesses: an unrecognized
+    item_class/rarity combination returns ``None`` rather than picking
+    the closest-looking type.
+
+    This is only the *primary* classification -- ``suggest_price`` also
+    tries ``_EXCHANGE_ITEM_CLASS_FALLBACKS`` for item classes that are
+    genuinely ambiguous in PoE's own clipboard text (see module
+    docstring), which this function alone can't express as a single
+    ``(source, type)`` pair.
     """
     rarity_lower = (rarity or "").strip().lower()
     class_lower = (item_class or "").strip().lower()
 
+    if rarity_lower == _DIVINATION_CARD_RARITY:
+        # Divination Card is its own Rarity (not just an item_class), and
+        # is the one reliable signal for it -- PoE's clipboard text for a
+        # card doesn't consistently carry a matching "Item Class:" line.
+        return ("exchange", "DivinationCard")
     if class_lower in _FRAGMENT_ITEM_CLASSES:
         return ("currency", "Fragment")
     if class_lower in _CURRENCY_ITEM_CLASSES or rarity_lower == "currency":
@@ -184,6 +233,8 @@ def get_overview(
         url = f"{BASE_URL}/stash/current/currency/overview?league={league}&type={type_}"
     elif source == "item":
         url = f"{BASE_URL}/stash/current/item/overview?league={league}&type={type_}"
+    elif source == "exchange":
+        url = f"{BASE_URL}/exchange/current/overview?league={league}&type={type_}"
     else:
         raise ValueError(f"unknown price source {source!r}")
     payload = fetch_fn(url)
@@ -221,6 +272,39 @@ def _find_item_price(payload: dict, name: str) -> dict | None:
     }
 
 
+def _find_exchange_price(payload: dict, name: str) -> dict | None:
+    """Match ``name`` against poe.ninja's "exchange" overview shape.
+
+    Unlike the stash overviews above, lines here don't carry a name
+    directly -- they're keyed by an opaque ``id`` that has to be
+    resolved through the payload's separate ``items`` list. See the
+    module docstring for ``core.primary``/``primaryValue`` semantics.
+    """
+    core = payload.get("core") or {}
+    if core.get("primary") != "chaos":
+        return None
+    target = name.strip().lower()
+    id_to_name: dict[str, str] = {}
+    name_to_id: dict[str, str] = {}
+    for item in payload.get("items", []):
+        item_id, item_name = item.get("id"), item.get("name")
+        if item_id is None:
+            continue
+        id_to_name[item_id] = item_name
+        if item_name and (item_name.strip().lower()) not in name_to_id:
+            name_to_id[item_name.strip().lower()] = item_id
+    item_id = name_to_id.get(target)
+    if item_id is None:
+        return None
+    for line in payload.get("lines", []):
+        if line.get("id") == item_id:
+            value = line.get("primaryValue")
+            if value is None:
+                return None
+            return {"chaos_value": value, "matched_name": id_to_name.get(item_id)}
+    return None
+
+
 def suggest_price(
     conn: sqlite3.Connection, *, rarity: str | None, item_name: str | None, item_class: str | None,
     league: str = DEFAULT_LEAGUE, fetch_fn: Callable[[str], dict] | None = None,
@@ -239,7 +323,17 @@ def suggest_price(
       league (could be too rare to have trade listings, a name mismatch,
       or simply not traded).
     - ``"ok"``: a match was found; ``chaos_value``/``divine_value`` (item
-      lookups) or ``chaos_value`` (currency lookups) are populated.
+      lookups) or ``chaos_value`` (currency/exchange lookups) are
+      populated.
+
+    Essences, fossils, oils and scarabs need a second attempt: their
+    item_class is indistinguishable from plain currency/fragments (see
+    module docstring), so when the primary lookup doesn't find a
+    match, this also tries the exchange-overview categories that can
+    share that item_class (``_EXCHANGE_ITEM_CLASS_FALLBACKS``) before
+    giving up -- ``poe_ninja_type``/``poe_ninja_source`` on an ``"ok"``
+    result reflect whichever catalog actually matched, not necessarily
+    the primary one.
     """
     if not item_name:
         return {"status": "sem_nome"}
@@ -248,10 +342,23 @@ def suggest_price(
         return {"status": "tipo_nao_mapeado"}
     source, type_ = classification
     payload = get_overview(conn, league, source, type_, fetch_fn=fetch_fn)
-    match = _find_currency_price(payload, item_name) if source == "currency" else _find_item_price(payload, item_name)
+    if source == "currency":
+        match = _find_currency_price(payload, item_name)
+    elif source == "exchange":
+        match = _find_exchange_price(payload, item_name)
+    else:
+        match = _find_item_price(payload, item_name)
+    if match is None:
+        class_lower = (item_class or "").strip().lower()
+        for fallback_type in _EXCHANGE_ITEM_CLASS_FALLBACKS.get(class_lower, []):
+            fallback_payload = get_overview(conn, league, "exchange", fallback_type, fetch_fn=fetch_fn)
+            match = _find_exchange_price(fallback_payload, item_name)
+            if match is not None:
+                source, type_ = "exchange", fallback_type
+                break
     if match is None:
         return {"status": "nao_encontrado", "league": league, "poe_ninja_type": type_}
-    return {"status": "ok", "league": league, "poe_ninja_type": type_, **match}
+    return {"status": "ok", "league": league, "poe_ninja_source": source, "poe_ninja_type": type_, **match}
 
 
 _CHAOS_ORB_NAME = "chaos orb"
