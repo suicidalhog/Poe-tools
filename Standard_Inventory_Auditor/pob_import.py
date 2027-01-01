@@ -33,6 +33,23 @@ to send a descriptive ``User-Agent`` with contact info (the same
 expectation GGG's own API has). pastebin.com's long-standing
 ``/raw/<id>`` convention is treated as stable, well-established
 knowledge, not something that changes per PoE patch.
+
+**``<Skills>`` structure** -- separately verified live against the real
+Path of Building (Community Fork) Lua source
+(``PathOfBuildingCommunity/PathOfBuilding``, ``src/Classes/SkillsTab.lua``),
+not assumed from the ``<Items>`` structure above even though both are
+build-planner concepts: ``<Skills activeSkillSet="N">`` holds one or
+more ``<SkillSet id="N" title="...">`` elements, each holding ``<Skill>``
+socket groups, each holding ``<Gem>`` children. Two details that do
+*not* mirror ``<Items>``/``<ItemSet>``, confirmed by a deliberately
+disambiguating second fetch specifically because getting this wrong
+silently would be easy: ``activeSkillSet`` matches a ``SkillSet``'s
+``id`` attribute (not a 1-based list position), and older export files
+may have bare ``<Skill>`` elements directly under ``<Skills>`` with no
+``<SkillSet>`` wrapper at all (treated as one implicit skill set,
+matching PoB's own backward-compatible ``Load``). See
+``parse_build_skills``'s docstring for the rest (the ``source``
+attribute's meaning, and why gem level/quality aren't compared).
 """
 from __future__ import annotations
 
@@ -198,3 +215,113 @@ def cross_reference_slots(conn: sqlite3.Connection, slots: dict[str, str]) -> li
             )
         results.append(entry)
     return sorted(results, key=lambda e: e["slot"])
+
+
+def parse_build_skills(xml_text: str) -> dict:
+    """Extract the active skill set's gem names from build XML.
+
+    See this module's docstring for the verified ``<Skills>``/
+    ``<SkillSet>``/``<Skill>``/``<Gem>`` structure. This function only
+    looks at the *active* skill set (mirroring ``parse_build_items``'s
+    active-item-set scoping) -- a build can have several skill sets for
+    different situations (e.g. single-target vs. clear), and only the
+    active one represents "what this build currently wants."
+
+    A ``<Skill>`` socket group with a non-empty ``source`` attribute is
+    granted by something other than a socketed gem -- a unique item, a
+    passive-tree node, a minion's innate skill -- so there is no
+    physical gem to own for it, and it is skipped entirely. This
+    matches the reference ``ppoelzl/PathOfBuildingAPI`` library's own
+    ``skill_gems`` filter (``if not skill.get("source")``), confirmed
+    live while building this.
+
+    Each remaining ``<Gem>``'s ``nameSpec`` is used as its display name
+    (the same name the game's own UI and your inventory would show). A
+    ``<Gem>`` with no usable ``nameSpec`` is skipped rather than
+    guessed -- this can happen for an unresolved or unsupported gem
+    name in PoB's own data, per the Lua source. ``skillId`` starting
+    with ``"Support"`` flags a support gem (also confirmed live); this
+    is only used for display grouping and never changes how ownership
+    is checked. Gems are deduplicated by case-insensitive name across
+    the whole active skill set (a support shared by two different
+    skills is only listed once).
+
+    Returns ``{"gems": [{"name": str, "is_support": bool}, ...], "skill_set_count": int}``.
+    An XML with no ``<Skills>`` element, or one with no skill sets at
+    all, returns an empty gem list rather than raising.
+
+    **Gem level and quality are never compared.** This project's own
+    clipboard parser (``core.parse_item_text``) doesn't extract a
+    gem's level/quality yet (gems show that information in a different
+    clipboard layout than regular items -- see the README roadmap), so
+    there is nothing reliable on the catalog side to compare a build's
+    wanted level/quality against. ``cross_reference_gems`` only ever
+    answers "do you own a gem with this name at all," the same
+    exact-name-only spirit as the unique-item check in
+    ``cross_reference_slots``.
+    """
+    root = ET.fromstring(xml_text)
+    skills_el = root.find("Skills")
+    if skills_el is None:
+        return {"gems": [], "skill_set_count": 0}
+
+    skill_sets: dict[str, list] = {}
+    order: list[str] = []
+    for child in skills_el:
+        if child.tag == "SkillSet":
+            set_id = child.get("id") or str(len(order) + 1)
+            if set_id not in skill_sets:
+                order.append(set_id)
+                skill_sets[set_id] = []
+            skill_sets[set_id].extend(child.findall("Skill"))
+        elif child.tag == "Skill":
+            # Legacy export with no <SkillSet> wrapper at all -- PoB's
+            # own Load() puts these bare <Skill> elements into an
+            # implicit skill set "1".
+            if "1" not in skill_sets:
+                order.append("1")
+                skill_sets["1"] = []
+            skill_sets["1"].append(child)
+
+    if not skill_sets:
+        return {"gems": [], "skill_set_count": 0}
+
+    active_id = skills_el.get("activeSkillSet", "1")
+    if active_id not in skill_sets:
+        active_id = order[0]
+
+    gems = []
+    seen_names: set[str] = set()
+    for skill_el in skill_sets[active_id]:
+        if skill_el.get("source"):
+            continue  # item/node/minion-granted -- no physical gem to own
+        for gem_el in skill_el.findall("Gem"):
+            name = (gem_el.get("nameSpec") or "").strip()
+            if not name:
+                continue
+            key = name.lower()
+            if key in seen_names:
+                continue
+            seen_names.add(key)
+            is_support = (gem_el.get("skillId") or "").startswith("Support")
+            gems.append({"name": name, "is_support": is_support})
+
+    gems.sort(key=lambda g: (g["is_support"], g["name"].lower()))
+    return {"gems": gems, "skill_set_count": len(skill_sets)}
+
+
+def cross_reference_gems(conn: sqlite3.Connection, gems: list[dict]) -> list[dict]:
+    """Check which of a build's gems already exist in the catalog, by exact name.
+
+    Matches ``records.item_name`` (case-insensitive) where
+    ``category='gem'`` -- see ``parse_build_skills``'s docstring for
+    why this is name-only and never checks level/quality.
+    """
+    results = []
+    for gem in gems:
+        row = conn.execute(
+            "SELECT id FROM records WHERE category='gem' AND item_name=? COLLATE NOCASE LIMIT 1",
+            (gem["name"],),
+        ).fetchone()
+        results.append({"name": gem["name"], "is_support": gem["is_support"], "status": "tem" if row else "falta"})
+    return results

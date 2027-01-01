@@ -60,14 +60,31 @@ class PobImportWindow(tk.Toplevel):
         self.set_combo.pack(side="left", padx=4)
         self.set_combo.bind("<<ComboboxSelected>>", lambda _event: self._show_selected_set())
 
-        self.tree = ttk.Treeview(self, columns=("slot", "status", "detail"), show="headings")
+        self.tree = ttk.Treeview(self, columns=("slot", "status", "detail"), show="headings", height=10)
         self.tree.heading("slot", text="Posição")
         self.tree.heading("status", text="Status")
         self.tree.heading("detail", text="Item do build")
         self.tree.column("slot", width=160, anchor="w")
         self.tree.column("status", width=100, anchor="w")
         self.tree.column("detail", width=420, anchor="w")
-        self.tree.pack(fill="both", expand=True, padx=8, pady=(4, 8))
+        self.tree.pack(fill="both", expand=True, padx=8, pady=(4, 4))
+
+        ttk.Label(
+            self,
+            text=(
+                "Gemas do conjunto de habilidades ativo (só pelo nome -- "
+                "nível e qualidade da gema não são conferidos, ver README)."
+            ),
+            wraplength=680, justify="left", padding=(8, 4),
+        ).pack(fill="x")
+        self.gem_tree = ttk.Treeview(self, columns=("name", "type", "status"), show="headings", height=8)
+        self.gem_tree.heading("name", text="Gema")
+        self.gem_tree.heading("type", text="Tipo")
+        self.gem_tree.heading("status", text="Status")
+        self.gem_tree.column("name", width=320, anchor="w")
+        self.gem_tree.column("type", width=140, anchor="w")
+        self.gem_tree.column("status", width=140, anchor="w")
+        self.gem_tree.pack(fill="both", expand=True, padx=8, pady=(4, 8))
 
         self.after(100, self._poll)
 
@@ -86,6 +103,8 @@ class PobImportWindow(tk.Toplevel):
                 parsed = pob.parse_build_items(xml_text)
                 for item_set in parsed["item_sets"]:
                     item_set["results"] = pob.cross_reference_slots(worker_conn, item_set["slots"])
+                skills = pob.parse_build_skills(xml_text)
+                parsed["gem_results"] = pob.cross_reference_gems(worker_conn, skills["gems"])
                 worker_conn.close()
                 self._progress_queue.put(("done", parsed))
             except Exception as exc:  # noqa: BLE001 -- surfaced to the user, not swallowed
@@ -107,6 +126,7 @@ class PobImportWindow(tk.Toplevel):
 
     def _on_imported(self, parsed: dict):
         self._item_sets = parsed["item_sets"]
+        self._show_gems(parsed.get("gem_results", []))
         if not self._item_sets:
             self.status_var.set("Build importado, mas não encontrei nenhum <ItemSet> nele.")
             self.set_combo["values"] = ()
@@ -117,6 +137,21 @@ class PobImportWindow(tk.Toplevel):
         self.set_combo["values"] = [item_set["title"] for item_set in self._item_sets]
         self.set_combo.current(parsed["active_index"])
         self._show_selected_set()
+
+    def _show_gems(self, gem_results: list[dict]):
+        for row in self.gem_tree.get_children():
+            self.gem_tree.delete(row)
+        status_labels = {"tem": "Você tem", "falta": "Falta"}
+        type_labels = {True: "Suporte", False: "Principal/ativa"}
+        for entry in gem_results:
+            self.gem_tree.insert(
+                "", "end",
+                values=(
+                    entry["name"],
+                    type_labels[entry["is_support"]],
+                    status_labels.get(entry["status"], entry["status"]),
+                ),
+            )
 
     def _show_selected_set(self):
         for row in self.tree.get_children():

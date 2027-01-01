@@ -45,6 +45,54 @@ Item Level: 80
 """
 
 
+_SKILLS_SAMPLE_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding>
+<Skills activeSkillSet="2">
+<SkillSet id="1" title="Leveling">
+<Skill enabled="true" mainActiveSkill="1">
+<Gem nameSpec="Molten Strike" skillId="MoltenStrike" gemId="Metadata/Items/Gems/SkillGemMoltenStrike" level="1" quality="0" enabled="true"/>
+</Skill>
+</SkillSet>
+<SkillSet id="2" title="Endgame">
+<Skill enabled="true" mainActiveSkill="1">
+<Gem nameSpec="Fireball" skillId="Fireball" gemId="Metadata/Items/Gems/SkillGemFireball" level="20" quality="20" enabled="true"/>
+<Gem nameSpec="Controlled Destruction" skillId="SupportControlledDestruction" gemId="Metadata/Items/Gems/SupportGemControlledDestruction" level="20" quality="20" enabled="true"/>
+<Gem nameSpec="" skillId="" level="1" quality="0" enabled="true"/>
+</Skill>
+<Skill enabled="true" source="Item" mainActiveSkill="1">
+<Gem nameSpec="Arctic Armour" skillId="ArcticArmour" level="20" quality="0" enabled="true"/>
+</Skill>
+<Skill enabled="true" mainActiveSkill="1">
+<Gem nameSpec="Controlled Destruction" skillId="SupportControlledDestruction" gemId="Metadata/Items/Gems/SupportGemControlledDestruction" level="20" quality="20" enabled="true"/>
+</Skill>
+</SkillSet>
+</Skills>
+</PathOfBuilding>
+"""
+
+_SKILLS_LEGACY_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding>
+<Skills>
+<Skill enabled="true" mainActiveSkill="1">
+<Gem nameSpec="Cyclone" skillId="Cyclone" gemId="Metadata/Items/Gems/SkillGemCyclone" level="20" quality="20" enabled="true"/>
+</Skill>
+</Skills>
+</PathOfBuilding>
+"""
+
+_SKILLS_UNKNOWN_ACTIVE_ID_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding>
+<Skills activeSkillSet="99">
+<SkillSet id="1" title="Only Set">
+<Skill enabled="true" mainActiveSkill="1">
+<Gem nameSpec="Cyclone" skillId="Cyclone" gemId="Metadata/Items/Gems/SkillGemCyclone" level="20" quality="20" enabled="true"/>
+</Skill>
+</SkillSet>
+</Skills>
+</PathOfBuilding>
+"""
+
+
 def _encode(xml_text: str, *, pad: bool = True) -> str:
     compressed = zlib.compress(xml_text.encode("utf-8"))
     code = base64.urlsafe_b64encode(compressed).decode("ascii")
@@ -203,6 +251,129 @@ class CrossReferenceSlotsTests(unittest.TestCase):
             }
             results = pob.cross_reference_slots(conn, slots)
             self.assertEqual([r["slot"] for r in results], ["Belt", "Ring 1"])
+            conn.close()
+
+
+class ParseBuildSkillsTests(unittest.TestCase):
+    def test_missing_skills_element_returns_empty(self):
+        result = pob.parse_build_skills(_SAMPLE_XML)  # has no <Skills> at all
+        self.assertEqual(result, {"gems": [], "skill_set_count": 0})
+
+    def test_uses_active_skill_set_by_id_not_position(self):
+        # activeSkillSet="2" must select the SkillSet whose id="2"
+        # ("Endgame"), not the 2nd SkillSet by document position (they
+        # happen to coincide here, so this alone wouldn't prove it --
+        # see test_active_skill_set_matches_by_id_even_out_of_order).
+        result = pob.parse_build_skills(_SKILLS_SAMPLE_XML)
+        names = {g["name"] for g in result["gems"]}
+        self.assertIn("Fireball", names)
+        self.assertNotIn("Molten Strike", names)  # that's in SkillSet id="1"
+
+    def test_active_skill_set_matches_by_id_even_out_of_order(self):
+        # Put id="2" first in document order; activeSkillSet="2" must
+        # still select it by id, not by "2nd position" (which would now
+        # wrongly be id="1").
+        xml_text = _SKILLS_SAMPLE_XML.replace(
+            '<SkillSet id="1" title="Leveling">\n<Skill enabled="true" mainActiveSkill="1">\n<Gem nameSpec="Molten Strike" skillId="MoltenStrike" gemId="Metadata/Items/Gems/SkillGemMoltenStrike" level="1" quality="0" enabled="true"/>\n</Skill>\n</SkillSet>\n',
+            "",
+        ).replace(
+            '<SkillSet id="2" title="Endgame">',
+            '<SkillSet id="1" title="Leveling"><Skill enabled="true" mainActiveSkill="1">'
+            '<Gem nameSpec="Molten Strike" skillId="MoltenStrike" gemId="Metadata/Items/Gems/SkillGemMoltenStrike" level="1" quality="0" enabled="true"/>'
+            '</Skill></SkillSet><SkillSet id="2" title="Endgame">',
+        )
+        result = pob.parse_build_skills(xml_text)
+        names = {g["name"] for g in result["gems"]}
+        self.assertIn("Fireball", names)
+        self.assertNotIn("Molten Strike", names)
+
+    def test_unknown_active_id_falls_back_to_first_skill_set(self):
+        result = pob.parse_build_skills(_SKILLS_UNKNOWN_ACTIVE_ID_XML)
+        self.assertEqual([g["name"] for g in result["gems"]], ["Cyclone"])
+
+    def test_legacy_bare_skill_with_no_skillset_wrapper(self):
+        result = pob.parse_build_skills(_SKILLS_LEGACY_XML)
+        self.assertEqual(result["skill_set_count"], 1)
+        self.assertEqual([g["name"] for g in result["gems"]], ["Cyclone"])
+
+    def test_item_sourced_skill_group_is_excluded_entirely(self):
+        result = pob.parse_build_skills(_SKILLS_SAMPLE_XML)
+        names = {g["name"] for g in result["gems"]}
+        self.assertNotIn("Arctic Armour", names)  # that <Skill> has source="Item"
+
+    def test_gem_with_no_namespec_is_skipped(self):
+        result = pob.parse_build_skills(_SKILLS_SAMPLE_XML)
+        self.assertTrue(all(g["name"] for g in result["gems"]))
+
+    def test_duplicate_gem_name_across_groups_is_deduplicated(self):
+        # "Controlled Destruction" appears in two different <Skill>
+        # groups in the Endgame set.
+        result = pob.parse_build_skills(_SKILLS_SAMPLE_XML)
+        names = [g["name"] for g in result["gems"]]
+        self.assertEqual(names.count("Controlled Destruction"), 1)
+
+    def test_support_gem_flagged_is_support_true(self):
+        result = pob.parse_build_skills(_SKILLS_SAMPLE_XML)
+        by_name = {g["name"]: g["is_support"] for g in result["gems"]}
+        self.assertTrue(by_name["Controlled Destruction"])
+        self.assertFalse(by_name["Fireball"])
+
+    def test_skill_set_count_reflects_all_sets_not_just_active(self):
+        result = pob.parse_build_skills(_SKILLS_SAMPLE_XML)
+        self.assertEqual(result["skill_set_count"], 2)
+
+
+class CrossReferenceGemsTests(unittest.TestCase):
+    def test_owned_gem_is_flagged_tem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            ingest_api_item(
+                conn,
+                item_text="Item Class: Active Skill Gems\nRarity: Gem\nFireball\n--------\nLevel: 20 (Max)",
+                record_path="ggg-api://x/fireball", digest="gem1",
+            )
+            results = pob.cross_reference_gems(conn, [{"name": "Fireball", "is_support": False}])
+            self.assertEqual(results[0]["status"], "tem")
+            conn.close()
+
+    def test_missing_gem_is_flagged_falta(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            results = pob.cross_reference_gems(conn, [{"name": "Fireball", "is_support": False}])
+            self.assertEqual(results[0]["status"], "falta")
+            conn.close()
+
+    def test_match_is_case_insensitive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            ingest_api_item(
+                conn,
+                item_text="Item Class: Active Skill Gems\nRarity: Gem\nfireball\n--------\nLevel: 20 (Max)",
+                record_path="ggg-api://x/fireball2", digest="gem2",
+            )
+            results = pob.cross_reference_gems(conn, [{"name": "FIREBALL", "is_support": False}])
+            self.assertEqual(results[0]["status"], "tem")
+            conn.close()
+
+    def test_non_gem_record_with_same_name_never_matches(self):
+        # A rare/unique item that happens to share its name with a gem
+        # (flavour text, not a real PoE case, but the query must still
+        # be category-scoped) must not satisfy the gem check.
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            ingest_api_item(
+                conn, item_text="Rarity: Unique\nFireball\nLeather Belt\n--------\nItem Level: 1",
+                record_path="ggg-api://x/notagem", digest="notgem1",
+            )
+            results = pob.cross_reference_gems(conn, [{"name": "Fireball", "is_support": False}])
+            self.assertEqual(results[0]["status"], "falta")
+            conn.close()
+
+    def test_is_support_is_passed_through_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            results = pob.cross_reference_gems(conn, [{"name": "Controlled Destruction", "is_support": True}])
+            self.assertTrue(results[0]["is_support"])
             conn.close()
 
 
