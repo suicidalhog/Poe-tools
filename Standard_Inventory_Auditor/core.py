@@ -71,6 +71,12 @@ _NEW_COLUMNS: dict[str, str] = {
     "ocr_confidence": "TEXT",
     "known_unique_match": "TEXT",
     "legacy_status": "TEXT",
+    "item_class": "TEXT",
+    "category": "TEXT",
+    "price_chaos": "REAL",
+    "price_divine": "REAL",
+    "price_status": "TEXT",
+    "price_checked_at": "TEXT",
 }
 
 # Rarities whose clipboard text does not have a distinct "base type" line
@@ -173,7 +179,7 @@ def parse_item_text(text: str) -> dict[str, str | None]:
             item_class = line.split(":", 1)[1].strip()
 
     if rarity is None or rarity_index is None:
-        return {"rarity": None, "item_name": None, "base_name": None}
+        return {"rarity": None, "item_name": None, "base_name": None, "item_class": item_class}
 
     rarity_lower = rarity.lower()
 
@@ -207,7 +213,7 @@ def parse_item_text(text: str) -> dict[str, str | None]:
         else:
             base = item_class
 
-    return {"rarity": rarity, "item_name": title, "base_name": base}
+    return {"rarity": rarity, "item_name": title, "base_name": base, "item_class": item_class}
 
 
 def _is_valid_tesseract_conf(value) -> bool:
@@ -506,6 +512,52 @@ def _match_known_unique(
     return item_name
 
 
+# Item-class strings as PoE's clipboard export actually writes them on the
+# "Item Class:" line, lowercased for matching. This list is deliberately
+# short: anything not recognized here falls through to a rarity-only
+# category instead of being guessed at.
+_CURRENCY_ITEM_CLASSES = {"currency", "stackable currency"}
+_FRAGMENT_ITEM_CLASSES = {"map fragments"}
+_MAP_ITEM_CLASSES = {"maps"}
+_GEM_ITEM_CLASSES = {"active skill gems", "support skill gems"}
+_DIVINATION_CARD_ITEM_CLASSES = {"divination card"}
+
+
+def classify_item(rarity: str | None, item_class: str | None, known_unique_match: str | None = None) -> str:
+    """A coarse, descriptive category — never a value judgement.
+
+    This only groups a record by *what kind of thing it is* (currency,
+    map, gem, a cataloged unique, ...), using signals already parsed onto
+    the record. It says nothing about whether an item is valuable or
+    junk — that needs real market data, which is what price_lookup.py is
+    for, not a guess from rarity alone.
+    """
+    rarity_lower = (rarity or "").strip().lower()
+    class_lower = (item_class or "").strip().lower()
+
+    if class_lower in _FRAGMENT_ITEM_CLASSES:
+        return "fragment"
+    if class_lower in _CURRENCY_ITEM_CLASSES or rarity_lower == "currency":
+        return "currency"
+    if class_lower in _DIVINATION_CARD_ITEM_CLASSES or rarity_lower == "divination card":
+        return "divination_card"
+    if class_lower in _MAP_ITEM_CLASSES:
+        return "map"
+    if class_lower in _GEM_ITEM_CLASSES:
+        return "gem"
+    if rarity_lower == "quest item":
+        return "quest_item"
+    if rarity_lower == "unique":
+        return "unique_known" if known_unique_match else "unique_unknown"
+    if rarity_lower == "rare":
+        return "rare"
+    if rarity_lower == "magic":
+        return "magic"
+    if rarity_lower == "normal":
+        return "normal"
+    return "uncategorized"
+
+
 def _insert_record(
     conn: sqlite3.Connection, *, kind: str, path: Path, digest: str,
     item_text: str = "", ocr_status: str = "not_attempted",
@@ -530,6 +582,7 @@ def _insert_record(
     known_unique_match = _match_known_unique(
         parsed["item_name"], parsed["rarity"], parsed["base_name"], known_uniques
     )
+    category = classify_item(parsed["rarity"], parsed["item_class"], known_unique_match)
 
     visual_duplicate_of, visual_duplicate_distance = (None, None)
     if kind == "image" and not duplicate and phash:
@@ -542,8 +595,8 @@ def _insert_record(
             imported_at, kind, path, filename, sha256, duplicate_of,
             rarity, item_name, base_name, item_text, ocr_status,
             source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
-            ocr_confidence, known_unique_match, legacy_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_evaluated')
+            ocr_confidence, known_unique_match, legacy_status, item_class, category
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_evaluated', ?, ?)
     """, (
         datetime.now(timezone.utc).isoformat(timespec="seconds"),
         kind, resolved, path.name, digest,
@@ -551,7 +604,7 @@ def _insert_record(
         parsed["rarity"], parsed["item_name"], parsed["base_name"],
         item_text, ocr_status,
         source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
-        ocr_confidence, known_unique_match,
+        ocr_confidence, known_unique_match, parsed["item_class"], category,
     ))
     conn.commit()
     new_id = int(cursor.lastrowid)
@@ -671,9 +724,10 @@ def ingest_paths(
 def export_csv(conn: sqlite3.Connection, destination: str | Path) -> int:
     rows = conn.execute("""
         SELECT id, imported_at, kind, filename, path, sha256, duplicate_of,
-               rarity, item_name, base_name, ocr_status, ocr_confidence,
+               rarity, item_name, base_name, item_class, category, ocr_status, ocr_confidence,
                source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
-               known_unique_match, legacy_status, item_text
+               known_unique_match, legacy_status, price_chaos, price_divine,
+               price_status, price_checked_at, item_text
         FROM records ORDER BY id
     """).fetchall()
     columns = list(rows[0].keys()) if rows else [

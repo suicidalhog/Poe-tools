@@ -9,6 +9,7 @@ from unittest import mock
 from core import (
     PerceptualHashIndex,
     build_phash_index,
+    classify_item,
     connect_database,
     export_csv,
     hamming_distance,
@@ -77,6 +78,7 @@ class ParseItemTextTests(unittest.TestCase):
         self.assertEqual(parsed["rarity"], "Rare")
         self.assertEqual(parsed["item_name"], "Doom Cry")
         self.assertEqual(parsed["base_name"], "Samite Gloves")
+        self.assertEqual(parsed["item_class"], "Gloves")
 
     def test_normal_item_name_is_the_base_itself(self):
         parsed = parse_item_text("Rarity: Normal\nLeather Belt\n--------\nItem Class: Belts")
@@ -118,6 +120,50 @@ class ParseItemTextTests(unittest.TestCase):
         self.assertIsNone(parsed["rarity"])
         self.assertIsNone(parsed["item_name"])
         self.assertIsNone(parsed["base_name"])
+        self.assertIsNone(parsed["item_class"])
+
+    def test_item_class_is_captured_independently_of_rarity_layout(self):
+        parsed = parse_item_text(
+            "Rarity: Currency\nChaos Orb\n--------\nItem Class: Stackable Currency\n--------\nStack Size: 4/10"
+        )
+        self.assertEqual(parsed["item_class"], "Stackable Currency")
+
+
+class ClassifyItemTests(unittest.TestCase):
+    def test_currency_by_item_class(self):
+        self.assertEqual(classify_item("Currency", "Stackable Currency"), "currency")
+
+    def test_currency_by_rarity_even_without_recognized_item_class(self):
+        self.assertEqual(classify_item("Currency", None), "currency")
+
+    def test_fragment_item_class(self):
+        self.assertEqual(classify_item("Normal", "Map Fragments"), "fragment")
+
+    def test_divination_card(self):
+        self.assertEqual(classify_item("Divination Card", "Divination Card"), "divination_card")
+
+    def test_map(self):
+        self.assertEqual(classify_item("Normal", "Maps"), "map")
+
+    def test_gem(self):
+        self.assertEqual(classify_item("Gem", "Active Skill Gems"), "gem")
+
+    def test_quest_item(self):
+        self.assertEqual(classify_item("Quest Item", None), "quest_item")
+
+    def test_unique_known_requires_a_catalog_match(self):
+        self.assertEqual(classify_item("Unique", "Belts", known_unique_match="Headhunter"), "unique_known")
+
+    def test_unique_unknown_without_a_catalog_match(self):
+        self.assertEqual(classify_item("Unique", "Belts", known_unique_match=None), "unique_unknown")
+
+    def test_rare_magic_normal(self):
+        self.assertEqual(classify_item("Rare", "Gloves"), "rare")
+        self.assertEqual(classify_item("Magic", "Belts"), "magic")
+        self.assertEqual(classify_item("Normal", "Belts"), "normal")
+
+    def test_uncategorized_when_nothing_is_recognized(self):
+        self.assertEqual(classify_item(None, None), "uncategorized")
 
 
 class HashingTests(unittest.TestCase):
@@ -354,6 +400,35 @@ class TextIngestTests(unittest.TestCase):
             self.assertIn("Test Item", exported)
             self.assertIn("legacy_status", exported)
             self.assertIn("source_tab", exported)
+            self.assertIn("item_class", exported)
+            self.assertIn("category", exported)
+            self.assertIn("price_status", exported)
+            conn.close()
+
+    def test_item_class_and_category_are_stored_on_ingest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "item.txt"
+            source.write_text("Rarity: Currency\nChaos Orb\n--------\nItem Class: Stackable Currency", encoding="utf-8")
+            conn = connect_database(root / "db.sqlite3")
+            result = ingest_text_file(conn, source)
+            row = conn.execute(
+                "SELECT item_class, category FROM records WHERE id=?", (result["id"],)
+            ).fetchone()
+            self.assertEqual(row["item_class"], "Stackable Currency")
+            self.assertEqual(row["category"], "currency")
+            conn.close()
+
+    def test_category_reflects_known_unique_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            catalog = load_known_uniques(self._write_catalog(root, {"Headhunter": "Leather Belt"}))
+            source = root / "item.txt"
+            source.write_text("Rarity: Unique\nHeadhunter\nLeather Belt", encoding="utf-8")
+            conn = connect_database(root / "db.sqlite3")
+            result = ingest_text_file(conn, source, known_uniques=catalog)
+            row = conn.execute("SELECT category FROM records WHERE id=?", (result["id"],)).fetchone()
+            self.assertEqual(row["category"], "unique_known")
             conn.close()
 
 

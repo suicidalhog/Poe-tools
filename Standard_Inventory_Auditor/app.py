@@ -4,6 +4,7 @@ from __future__ import annotations
 import queue
 import threading
 import tkinter as tk
+from datetime import datetime, timezone
 from tkinter import filedialog, messagebox, ttk
 from pathlib import Path
 
@@ -11,8 +12,31 @@ from core import (
     connect_database, default_database_path, export_csv, ingest_paths, load_known_uniques,
 )
 from icon_tagging_window import IconTaggingWindow
+import price_lookup
+
+CATEGORY_LABELS = {
+    "currency": "Moeda", "fragment": "Fragmento", "divination_card": "Carta de divinação",
+    "map": "Mapa", "gem": "Gema", "quest_item": "Item de missão",
+    "unique_known": "Único catalogado", "unique_unknown": "Único (não catalogado)",
+    "rare": "Raro", "magic": "Mágico", "normal": "Normal", "uncategorized": "Sem categoria",
+}
 
 DB_PATH = default_database_path()
+
+_PRICE_STATUS_LABELS = {
+    None: "", "sem_nome": "(sem nome extraído)", "tipo_nao_mapeado": "(tipo não suportado)",
+    "nao_encontrado": "(não encontrado no mercado)",
+}
+
+
+def _format_price(status: str | None, chaos_value: float | None, divine_value: float | None) -> str:
+    if status != "ok":
+        return _PRICE_STATUS_LABELS.get(status, status or "")
+    if divine_value:
+        return f"{divine_value:.1f} div (~{chaos_value:,.0f} c)"
+    if chaos_value is not None:
+        return f"{chaos_value:,.0f} c"
+    return ""
 
 
 class AuditorApp:
@@ -40,9 +64,13 @@ class AuditorApp:
         ttk.Button(toolbar, text="Atualizar", command=self.refresh).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Catálogo de únicos (opcional)", command=self.pick_known_uniques).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Reconhecimento visual de ícones", command=self.open_icon_tagging).pack(side="left", padx=4)
+        ttk.Button(toolbar, text="Consultar preço (poe.ninja)", command=self.lookup_price_selected).pack(side="left", padx=4)
 
         self.ocr_enabled = tk.BooleanVar(value=True)
         ttk.Checkbutton(toolbar, text="Tentar OCR (opcional)", variable=self.ocr_enabled).pack(side="right", padx=4)
+        ttk.Label(toolbar, text="Liga:").pack(side="right", padx=(8, 2))
+        self.league_var = tk.StringVar(value=price_lookup.DEFAULT_LEAGUE)
+        ttk.Entry(toolbar, textvariable=self.league_var, width=10).pack(side="right")
 
         progress_frame = ttk.Frame(self.root, padding=(10, 0))
         progress_frame.pack(fill="x")
@@ -51,18 +79,21 @@ class AuditorApp:
 
         columns = (
             "id", "kind", "filename", "source_tab", "rarity", "item_name", "base_name",
+            "category", "price",
             "duplicate", "visual_duplicate", "ocr_status", "ocr_confidence", "known_unique",
         )
         self.table = ttk.Treeview(self.root, columns=columns, show="headings")
         headings = {
             "id": "ID", "kind": "Tipo", "filename": "Arquivo", "source_tab": "Aba/origem",
             "rarity": "Raridade", "item_name": "Nome extraído", "base_name": "Base / classe",
+            "category": "Categoria", "price": "Preço estimado (poe.ninja)",
             "duplicate": "Duplicata exata", "visual_duplicate": "Possível duplicata visual",
             "ocr_status": "OCR", "ocr_confidence": "Confiança OCR", "known_unique": "Único reconhecido",
         }
         widths = {
             "id": 50, "kind": 80, "filename": 170, "source_tab": 110, "rarity": 80,
-            "item_name": 150, "base_name": 130, "duplicate": 100, "visual_duplicate": 150,
+            "item_name": 150, "base_name": 130, "category": 130, "price": 170,
+            "duplicate": 100, "visual_duplicate": 150,
             "ocr_status": 110, "ocr_confidence": 100, "known_unique": 130,
         }
         for col in columns:
@@ -183,9 +214,10 @@ class AuditorApp:
         for item in self.table.get_children():
             self.table.delete(item)
         rows = self.conn.execute("""
-            SELECT id, kind, filename, source_tab, rarity, item_name, base_name,
+            SELECT id, kind, filename, source_tab, rarity, item_name, base_name, category,
                    duplicate_of, visual_duplicate_of, visual_duplicate_distance,
-                   ocr_status, ocr_confidence, known_unique_match
+                   ocr_status, ocr_confidence, known_unique_match,
+                   price_chaos, price_divine, price_status
             FROM records ORDER BY id DESC
         """).fetchall()
         for row in rows:
@@ -196,12 +228,62 @@ class AuditorApp:
             self.table.insert("", "end", values=(
                 row["id"], row["kind"], row["filename"], row["source_tab"] or "",
                 row["rarity"] or "", row["item_name"] or "", row["base_name"] or "",
+                CATEGORY_LABELS.get(row["category"], row["category"] or ""),
+                _format_price(row["price_status"], row["price_chaos"], row["price_divine"]),
                 f"sim ({row['duplicate_of']})" if row["duplicate_of"] else "não",
                 visual_dup,
                 row["ocr_status"] or "", row["ocr_confidence"] or "",
                 row["known_unique_match"] or "",
             ))
         self.status.set(f"{len(rows)} registros | Banco local: {DB_PATH}")
+
+    def lookup_price_selected(self):
+        selection = self.table.selection()
+        if not selection:
+            messagebox.showwarning(
+                "Nenhum item selecionado", "Selecione uma ou mais linhas na tabela antes de consultar o preço.",
+            )
+            return
+        ids = [int(self.table.item(item, "values")[0]) for item in selection]
+        league = self.league_var.get().strip() or price_lookup.DEFAULT_LEAGUE
+        counts = {"ok": 0, "nao_encontrado": 0, "tipo_nao_mapeado": 0, "sem_nome": 0}
+        for record_id in ids:
+            row = self.conn.execute(
+                "SELECT rarity, item_name, item_class FROM records WHERE id=?", (record_id,)
+            ).fetchone()
+            if row is None:
+                continue
+            try:
+                result = price_lookup.suggest_price(
+                    self.conn, rarity=row["rarity"], item_name=row["item_name"],
+                    item_class=row["item_class"], league=league,
+                )
+            except Exception as exc:
+                messagebox.showerror("Falha ao consultar preço", str(exc))
+                return
+            counts[result["status"]] = counts.get(result["status"], 0) + 1
+            self.conn.execute(
+                """
+                UPDATE records SET price_status=?, price_chaos=?, price_divine=?, price_checked_at=?
+                WHERE id=?
+                """,
+                (
+                    result["status"], result.get("chaos_value"), result.get("divine_value"),
+                    datetime.now(timezone.utc).isoformat(),
+                    record_id,
+                ),
+            )
+        self.conn.commit()
+        self.refresh()
+        messagebox.showinfo(
+            "Consulta de preço concluída",
+            f"Liga: {league}\n"
+            f"Encontrados: {counts['ok']}\n"
+            f"Não encontrados no mercado: {counts['nao_encontrado']}\n"
+            f"Tipo ainda não suportado: {counts['tipo_nao_mapeado']}\n"
+            f"Sem nome extraído: {counts['sem_nome']}\n\n"
+            "Preço estimado a partir de dados públicos do poe.ninja; nunca é garantia de venda.",
+        )
 
     def open_icon_tagging(self):
         rows = self.conn.execute("SELECT 1 FROM records WHERE kind='image' LIMIT 1").fetchone()
