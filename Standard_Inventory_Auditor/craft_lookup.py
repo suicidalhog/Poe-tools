@@ -7,11 +7,46 @@ sugestão de preço / craft" section for the full rationale):
   "suffix") on the normal item domain (``domain == "item"``) are
   considered. Uniques, corrupted-only mods, enchantments, cluster jewel
   notables, etc. are out of scope.
-- Essence-only mods (``is_essence_only``) are excluded: this module
-  never suggests "craft this essence mod" because essences replace the
-  whole affix pool, which this module doesn't model.
-- No fossils, metacrafts, or Crafting Bench options -- those change the
-  eligible mod pool in ways this module doesn't attempt to reason about.
+- Essence-only mods (``is_essence_only``) are excluded from
+  ``eligible_mods``/``suggest_crafts`` -- an essence's guaranteed mod
+  isn't part of the normal open-affix pool. They get their own
+  deterministic lookup instead: ``suggest_essence_options`` reads
+  RePoE's ``essences.min.json``, which maps each essence directly to
+  the exact mod_id it forces per item class (e.g. using "Muttering
+  Essence of Anger" on a Belt always forces mod_id "FireResist2" --
+  verified against a live fetch of the real dataset). This is reported
+  as a guaranteed fact, never a probability, because essence crafting
+  genuinely is deterministic for that one slot. ``item_level_restriction``
+  on each essence entry is reported as-is but **not used as a filter**:
+  community sources disagree on whether it's a minimum or a maximum
+  item-level gate (unlike ``required_level`` elsewhere, which is
+  unambiguous), and this module would rather show an unfiltered number
+  than silently apply a filter in the wrong direction.
+- Crafting Bench options (Jun/Niko/etc.) that add a fixed, always-available
+  explicit mod (RePoE's ``crafting_bench_options.min.json``,
+  ``actions.add_explicit_mod``) are covered by
+  ``suggest_bench_crafts`` -- these are a deterministic catalog filtered
+  by item class, not a weighted roll, so "available" here really does
+  mean guaranteed-obtainable (for the currency cost shown) rather than
+  "possible". Bench options that aren't about adding an explicit mod
+  (socket count/colour/links, enchantments, removing a crafted mod) are
+  out of scope -- this module is about which *affix* you could get, not
+  every bench action that exists.
+- Fossils (``suggest_fossil_effects``) are modeled only as far as can be
+  said without guessing at GGG's exact internal weight-combination
+  formula: a fossil's ``forced_mods`` (guaranteed additions) and
+  ``allowed_tags``/``forbidden_tags`` (a hard yes/no on whether the
+  fossil can even be used on this base at all) are both deterministic
+  facts from RePoE's real data and are reported as such. Its
+  ``positive_mod_weights``/``negative_mod_weights`` only tag each
+  otherwise-eligible mod as "boosted"/"suppressed"/"unaffected" based on
+  whether the mod's own ``implicit_tags`` intersect them -- this is
+  intentionally qualitative, never a recomputed spawn weight or
+  probability, because the precise arithmetic poe.ninja/the game client
+  uses to combine these into an actual chance isn't documented anywhere
+  this module could verify live.
+- Metacrafts beyond the above (multimod, "can't roll attack/caster
+  modifiers" as a craft rather than a fossil tag, etc.) aren't modeled.
 - Each stat's raw RePoE stat id plus numeric min/max range is always
   kept (``eligible_mods``'s ``stats`` field, unchanged). Separately,
   ``suggest_crafts`` also attaches a best-effort human-readable
@@ -71,6 +106,9 @@ DATASET_FILES = {
     "base_items": "base_items.min.json",
     "item_classes": "item_classes.min.json",
     "stat_translations": "stat_translations.min.json",
+    "essences": "essences.min.json",
+    "fossils": "fossils.min.json",
+    "crafting_bench_options": "crafting_bench_options.min.json",
 }
 CACHE_HOURS = 24
 USER_AGENT = (
@@ -284,9 +322,12 @@ def eligible_mods(mods: dict, base_tags: set[str], *, item_level: int | None = N
     ("prefix"/"suffix"), ``required_level``, ``spawn_weight`` (the
     matched tag's raw weight -- a relative figure, not a probability),
     ``groups`` (mods sharing a group can't roll together, but phase 1
-    doesn't dedupe by this -- it's shown for reference), and ``stats``
-    (list of ``{"stat_id", "min", "max"}`` -- raw RePoE stat ids, not
-    translated game text; see the module docstring).
+    doesn't dedupe by this -- it's shown for reference), ``implicit_tags``
+    (the mod's own semantic tags, e.g. "attack"/"caster"/"fire" -- kept
+    mainly so ``suggest_fossil_effects`` can match them against a
+    fossil's positive/negative_mod_weights; not used for eligibility
+    here), and ``stats`` (list of ``{"stat_id", "min", "max"}`` -- raw
+    RePoE stat ids, not translated game text; see the module docstring).
     """
     results = []
     for mod_id, mod in mods.items():
@@ -309,6 +350,7 @@ def eligible_mods(mods: dict, base_tags: set[str], *, item_level: int | None = N
             "required_level": required_level,
             "spawn_weight": weight,
             "groups": mod.get("groups", []),
+            "implicit_tags": mod.get("implicit_tags", []),
             "stats": [
                 {"stat_id": s.get("id"), "min": s.get("min"), "max": s.get("max")}
                 for s in mod.get("stats", [])
@@ -527,6 +569,283 @@ def suggest_crafts(
         "candidate_count": len(found["candidates"]),
         "item_level": item_level,
         "item_level_filter_applied": item_level is not None,
+        "prefixes": [m for m in all_mods if m["generation_type"] == "prefix"],
+        "suffixes": [m for m in all_mods if m["generation_type"] == "suffix"],
+    }
+
+
+def _resolve_mod_details(mods: dict, mod_id: str, translation_index: dict[tuple[str, ...], dict]) -> dict | None:
+    """Resolve a bare RePoE mod_id into the same shape ``eligible_mods`` produces.
+
+    Used for mods that are *named directly* by something other than the
+    normal spawn-weight pool (an essence's forced mod, a fossil's
+    ``forced_mods``, a Crafting Bench option's ``add_explicit_mod``) --
+    these still need the same name/stats/translation treatment, just
+    without going through ``eligible_mods``'s spawn-weight matching.
+    Returns ``None`` if ``mod_id`` isn't a real key in the mods dataset
+    (never invents a name/range for an id that doesn't resolve).
+    """
+    mod = mods.get(mod_id)
+    if mod is None:
+        return None
+    stats = [{"stat_id": s.get("id"), "min": s.get("min"), "max": s.get("max")} for s in mod.get("stats", [])]
+    return {
+        "mod_id": mod_id,
+        "name": mod.get("name") or "",
+        "generation_type": mod.get("generation_type"),
+        "required_level": mod.get("required_level", 0),
+        "groups": mod.get("groups", []),
+        "implicit_tags": mod.get("implicit_tags", []),
+        "stats": stats,
+        "translated_lines": translate_mod_stats(translation_index, stats),
+    }
+
+
+def suggest_essence_options(
+    conn: sqlite3.Connection, *, base_name: str | None,
+    fetch_fn: Callable[[str], dict] | None = None, force_refresh: bool = False,
+) -> dict:
+    """List every essence that has a guaranteed mod for this item base.
+
+    Unlike ``suggest_crafts``, this is not a "possible" list -- RePoE's
+    ``essences.min.json`` maps each essence directly to the exact
+    mod_id it forces per item class (verified live: using "Muttering
+    Essence of Anger" on a Belt always forces mod_id "FireResist2"), so
+    every entry here is a guaranteed outcome, not a spawn-weight maybe.
+
+    Always returns a dict with a ``status`` key:
+
+    - ``"sem_base"``: no base name to look up.
+    - ``"base_nao_encontrada"``: no RePoE base-item entry has this name.
+    - ``"ok"``: ``options`` is populated (see below). ``ambiguous``/
+      ``candidate_count`` mirror ``suggest_crafts``.
+
+    Each ``options`` entry: ``essence_name``, ``item_class`` (which of
+    the base's item classes this guarantee applies to -- relevant when
+    ``ambiguous`` is True and different candidate bases have different
+    item classes), ``tier`` (RePoE's own essence tier number, higher is
+    stronger), ``is_corruption_only`` (a handful of essences, e.g.
+    "Essence of Hysteria", are only obtained by corrupting an item
+    rather than found directly -- still a real, usable guarantee once
+    you have one), ``item_level_restriction`` (reported as-is from
+    RePoE, **not applied as a filter** -- see the module docstring for
+    why), and ``forced_mod`` (the guaranteed mod, same shape as
+    ``eligible_mods``'s entries via ``_resolve_mod_details``).
+
+    "Remnant of Corruption" (the one essences.min.json entry with no
+    ``mods`` at all -- it's not a real mod-granting essence) is skipped
+    entirely rather than shown with an empty forced_mod.
+    """
+    if not base_name:
+        return {"status": "sem_base"}
+    base_items = get_dataset(conn, "base_items", fetch_fn=fetch_fn, force_refresh=force_refresh)
+    found = find_base_entries(base_items, base_name)
+    if not found["candidates"]:
+        return {"status": "base_nao_encontrada"}
+    item_classes = sorted({entry.get("item_class") for entry in found["candidates"] if entry.get("item_class")})
+    essences = get_dataset(conn, "essences", fetch_fn=fetch_fn, force_refresh=force_refresh)
+    mods = get_dataset(conn, "mods", fetch_fn=fetch_fn, force_refresh=force_refresh)
+    stat_translations = get_dataset(conn, "stat_translations", fetch_fn=fetch_fn, force_refresh=force_refresh)
+    translation_index = build_stat_translation_index(stat_translations)
+    options = []
+    for essence in essences.values():
+        essence_mods = essence.get("mods") or {}
+        if not essence_mods:
+            continue
+        for item_class in item_classes:
+            mod_id = essence_mods.get(item_class)
+            if mod_id is None:
+                continue
+            forced_mod = _resolve_mod_details(mods, mod_id, translation_index)
+            if forced_mod is None:
+                continue
+            essence_type = essence.get("type") or {}
+            options.append({
+                "essence_name": essence.get("name") or "",
+                "item_class": item_class,
+                "tier": essence_type.get("tier", 0),
+                "is_corruption_only": bool(essence_type.get("is_corruption_only")),
+                "item_level_restriction": essence.get("item_level_restriction"),
+                "forced_mod": forced_mod,
+            })
+    options.sort(key=lambda o: (o["tier"], o["essence_name"], o["item_class"]))
+    return {
+        "status": "ok",
+        "ambiguous": found["ambiguous"],
+        "candidate_count": len(found["candidates"]),
+        "options": options,
+    }
+
+
+def suggest_bench_crafts(
+    conn: sqlite3.Connection, *, base_name: str | None,
+    fetch_fn: Callable[[str], dict] | None = None, force_refresh: bool = False,
+) -> dict:
+    """List every Crafting Bench option that adds a fixed explicit mod to this base.
+
+    Unlike the open-affix pool, a Crafting Bench craft (Jun, Niko, etc.)
+    isn't a weighted roll -- RePoE's ``crafting_bench_options.min.json``
+    entries with an ``add_explicit_mod`` action are a fixed catalog,
+    filtered only by item class and (in the real game) whether a
+    matching affix slot is free and the cost is paid. So "available
+    here" means guaranteed-obtainable for the cost shown, not "possible"
+    -- same deterministic spirit as ``suggest_essence_options``.
+
+    Bench entries for anything other than adding an explicit mod
+    (socket count/colour/links, enchantments, removing a crafted mod)
+    are out of scope and never appear here (see module docstring).
+
+    Always returns a dict with a ``status`` key:
+
+    - ``"sem_base"``: no base name to look up.
+    - ``"base_nao_encontrada"``: no RePoE base-item entry has this name.
+    - ``"ok"``: ``options`` populated. ``ambiguous``/``candidate_count``
+      mirror ``suggest_crafts``.
+
+    Each ``options`` entry: ``master`` (which NPC offers it),
+    ``bench_tier`` (unlock tier at that NPC), ``cost`` (list of
+    ``{"name", "amount"}`` -- currency names resolved via the
+    ``base_items`` dataset, since RePoE's cost keys are internal
+    metadata paths rather than display names; an entry whose currency
+    doesn't resolve is skipped from ``cost`` rather than shown as a
+    raw path), and ``mod`` (the crafted mod, same shape as
+    ``eligible_mods``'s entries via ``_resolve_mod_details``).
+    """
+    if not base_name:
+        return {"status": "sem_base"}
+    base_items = get_dataset(conn, "base_items", fetch_fn=fetch_fn, force_refresh=force_refresh)
+    found = find_base_entries(base_items, base_name)
+    if not found["candidates"]:
+        return {"status": "base_nao_encontrada"}
+    item_classes = {entry.get("item_class") for entry in found["candidates"] if entry.get("item_class")}
+    bench_options = get_dataset(
+        conn, "crafting_bench_options", fetch_fn=fetch_fn, force_refresh=force_refresh,
+    )
+    mods = get_dataset(conn, "mods", fetch_fn=fetch_fn, force_refresh=force_refresh)
+    stat_translations = get_dataset(conn, "stat_translations", fetch_fn=fetch_fn, force_refresh=force_refresh)
+    translation_index = build_stat_translation_index(stat_translations)
+    options = []
+    for entry in bench_options:
+        mod_id = (entry.get("actions") or {}).get("add_explicit_mod")
+        if not mod_id:
+            continue
+        if not (item_classes & set(entry.get("item_classes") or [])):
+            continue
+        mod = _resolve_mod_details(mods, mod_id, translation_index)
+        if mod is None:
+            continue
+        cost = []
+        for currency_path, amount in (entry.get("cost") or {}).items():
+            currency_name = base_items.get(currency_path, {}).get("name")
+            if currency_name:
+                cost.append({"name": currency_name, "amount": amount})
+        options.append({
+            "master": entry.get("master") or "",
+            "bench_tier": entry.get("bench_tier", 0),
+            "cost": cost,
+            "mod": mod,
+        })
+    options.sort(key=lambda o: (o["mod"]["generation_type"] or "", o["bench_tier"], o["mod"]["name"]))
+    return {
+        "status": "ok",
+        "ambiguous": found["ambiguous"],
+        "candidate_count": len(found["candidates"]),
+        "options": options,
+    }
+
+
+def suggest_fossil_effects(
+    conn: sqlite3.Connection, *, base_name: str | None, fossil_name: str | None,
+    item_level: int | None = None,
+    fetch_fn: Callable[[str], dict] | None = None, force_refresh: bool = False,
+) -> dict:
+    """Show a fossil's deterministic effects plus a qualitative re-weighting hint.
+
+    Always returns a dict with a ``status`` key:
+
+    - ``"sem_base"``: no base name to look up.
+    - ``"sem_fossil"``: no fossil name to look up.
+    - ``"base_nao_encontrada"``: no RePoE base-item entry has this name.
+    - ``"fossil_nao_encontrado"``: no RePoE fossil entry has this exact name.
+    - ``"ok"``: see below.
+
+    On ``"ok"``:
+
+    - ``usable_on_this_base``: a hard yes/no from the fossil's
+      ``allowed_tags``/``forbidden_tags`` against this base's tags --
+      e.g. Hollow Fossil's ``allowed_tags`` restricts it to
+      weapon/helmet/boots/gloves/body_armour bases, confirmed live
+      against RePoE's real data. This is a real restriction, not a
+      maybe: a fossil can't be used at all on a base outside it.
+    - ``forced_mods``: mods the fossil always adds (e.g. Hollow
+      Fossil's guaranteed abyssal socket) -- same shape as
+      ``eligible_mods``'s entries, via ``_resolve_mod_details``.
+    - ``boosted_tags`` / ``suppressed_tags``: the fossil's raw
+      ``positive_mod_weights`` / ``negative_mod_weights`` tag names.
+    - ``prefixes`` / ``suffixes``: this base's normal eligible mods
+      (same as ``suggest_crafts``, including the same ``item_level``
+      hard-gate semantics), each with an added ``fossil_effect`` key --
+      ``"boosted"``/``"suppressed"``/``"unaffected"`` depending on
+      whether the mod's own ``implicit_tags`` intersect
+      ``boosted_tags``/``suppressed_tags``. This is deliberately
+      qualitative, **never a recomputed weight or probability** -- see
+      the module docstring for why.
+    """
+    if not base_name:
+        return {"status": "sem_base"}
+    if not fossil_name:
+        return {"status": "sem_fossil"}
+    base_items = get_dataset(conn, "base_items", fetch_fn=fetch_fn, force_refresh=force_refresh)
+    found = find_base_entries(base_items, base_name)
+    if not found["candidates"]:
+        return {"status": "base_nao_encontrada"}
+    base_tags: set[str] = set()
+    for entry in found["candidates"]:
+        base_tags.update(entry.get("tags", []))
+    fossils = get_dataset(conn, "fossils", fetch_fn=fetch_fn, force_refresh=force_refresh)
+    target = fossil_name.strip().lower()
+    fossil = next((f for f in fossils.values() if (f.get("name") or "").strip().lower() == target), None)
+    if fossil is None:
+        return {"status": "fossil_nao_encontrado"}
+    mods = get_dataset(conn, "mods", fetch_fn=fetch_fn, force_refresh=force_refresh)
+    stat_translations = get_dataset(conn, "stat_translations", fetch_fn=fetch_fn, force_refresh=force_refresh)
+    translation_index = build_stat_translation_index(stat_translations)
+
+    allowed_tags = set(fossil.get("allowed_tags") or [])
+    forbidden_tags = set(fossil.get("forbidden_tags") or [])
+    usable = True
+    if allowed_tags and not (base_tags & allowed_tags):
+        usable = False
+    if forbidden_tags and (base_tags & forbidden_tags):
+        usable = False
+
+    forced_mods = []
+    for mod_id in fossil.get("forced_mods") or []:
+        detail = _resolve_mod_details(mods, mod_id, translation_index)
+        if detail is not None:
+            forced_mods.append(detail)
+
+    boosted_tags = sorted({w.get("tag") for w in (fossil.get("positive_mod_weights") or []) if w.get("tag")})
+    suppressed_tags = sorted({w.get("tag") for w in (fossil.get("negative_mod_weights") or []) if w.get("tag")})
+    boosted_set, suppressed_set = set(boosted_tags), set(suppressed_tags)
+
+    all_mods = eligible_mods(mods, base_tags, item_level=item_level)
+    for mod in all_mods:
+        mod["translated_lines"] = translate_mod_stats(translation_index, mod["stats"])
+        implicit_tags = set(mod.get("implicit_tags") or [])
+        if implicit_tags & boosted_set:
+            mod["fossil_effect"] = "boosted"
+        elif implicit_tags & suppressed_set:
+            mod["fossil_effect"] = "suppressed"
+        else:
+            mod["fossil_effect"] = "unaffected"
+
+    return {
+        "status": "ok",
+        "usable_on_this_base": usable,
+        "forced_mods": forced_mods,
+        "boosted_tags": boosted_tags,
+        "suppressed_tags": suppressed_tags,
         "prefixes": [m for m in all_mods if m["generation_type"] == "prefix"],
         "suffixes": [m for m in all_mods if m["generation_type"] == "suffix"],
     }

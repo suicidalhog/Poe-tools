@@ -1,6 +1,6 @@
 import unittest
 
-from craft_suggestion_window import _format_mod
+from craft_suggestion_window import _format_bench_option, _format_essence_option, _format_mod
 
 
 class FormatModTests(unittest.TestCase):
@@ -59,6 +59,63 @@ class FormatModTests(unittest.TestCase):
         formatted = _format_mod(mod)
         self.assertIn("some_stat 1-2", formatted)
         self.assertIn("(sem nome de afixo)", formatted)
+
+
+class FormatEssenceOptionTests(unittest.TestCase):
+    def test_includes_tier_and_essence_name_and_mod(self):
+        option = {
+            "essence_name": "Muttering Essence of Anger", "tier": 2, "is_corruption_only": False,
+            "forced_mod": {
+                "name": "Restoring", "required_level": 5,
+                "stats": [{"stat_id": "flask_life_recovery_rate_+%", "min": 5, "max": 10}],
+                "translated_lines": [],
+            },
+        }
+        formatted = _format_essence_option(option)
+        self.assertIn("Tier 2", formatted)
+        self.assertIn("Muttering Essence of Anger", formatted)
+        self.assertIn("Restoring", formatted)
+        self.assertNotIn("só via corrupção", formatted)
+
+    def test_corruption_only_essence_is_flagged(self):
+        option = {
+            "essence_name": "Essence of Hysteria", "tier": 7, "is_corruption_only": True,
+            "forced_mod": {
+                "name": "of the Whale", "required_level": 10,
+                "stats": [{"stat_id": "additional_maximum_life", "min": 10, "max": 20}],
+                "translated_lines": [],
+            },
+        }
+        self.assertIn("só via corrupção", _format_essence_option(option))
+
+
+class FormatBenchOptionTests(unittest.TestCase):
+    def test_includes_master_tier_cost_and_mod(self):
+        option = {
+            "master": "Niko, Master of the Depths", "bench_tier": 1,
+            "cost": [{"name": "Orb of Alteration", "amount": 1}],
+            "mod": {
+                "name": "Upgraded", "required_level": 15,
+                "stats": [{"stat_id": "base_maximum_life", "min": 15, "max": 25}],
+                "translated_lines": [],
+            },
+        }
+        formatted = _format_bench_option(option)
+        self.assertIn("Niko, Master of the Depths", formatted)
+        self.assertIn("tier 1", formatted)
+        self.assertIn("1x Orb of Alteration", formatted)
+        self.assertIn("Upgraded", formatted)
+
+    def test_unresolved_cost_has_a_fallback_label(self):
+        option = {
+            "master": "Jun, Veiled Master", "bench_tier": 0, "cost": [],
+            "mod": {
+                "name": "of the Order", "required_level": 1,
+                "stats": [{"stat_id": "additional_strength_and_dexterity", "min": 10, "max": 15}],
+                "translated_lines": [],
+            },
+        }
+        self.assertIn("custo não resolvido", _format_bench_option(option))
 
 
 if __name__ == "__main__":

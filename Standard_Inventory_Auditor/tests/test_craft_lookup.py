@@ -35,6 +35,11 @@ BASE_ITEMS = {
         "domain": "item", "item_class": "Amulet", "name": "Fox Talisman",
         "release_state": "released", "tags": ["talisman", "amulet", "default", "talisman_tier_2"],
     },
+    # Currency entries -- not real "bases" for crafting purposes, only
+    # used here so Crafting Bench cost currency names (keyed by these
+    # same internal metadata paths in real RePoE data) can be resolved.
+    "Metadata/Items/Currency/CurrencyRerollMagic": {"name": "Orb of Alteration"},
+    "Metadata/Items/Currency/CurrencyRerollSocketNumbers": {"name": "Jeweller's Orb"},
 }
 
 MODS = {
@@ -54,12 +59,14 @@ MODS = {
         "domain": "item", "generation_type": "prefix", "name": "Restoring",
         "required_level": 5, "is_essence_only": False, "groups": ["FlaskLifeRecoveryRate"],
         "spawn_weights": [{"tag": "belt", "weight": 1000}, {"tag": "default", "weight": 0}],
+        "implicit_tags": ["flask"],
         "stats": [{"id": "flask_life_recovery_rate_+%", "min": 5, "max": 10}],
     },
     "IncreasedLife1": {
         "domain": "item", "generation_type": "suffix", "name": "of the Whale",
         "required_level": 10, "is_essence_only": False, "groups": ["IncreasedLife"],
         "spawn_weights": [{"tag": "default", "weight": 500}],
+        "implicit_tags": ["resource", "life"],
         "stats": [{"id": "additional_maximum_life", "min": 10, "max": 20}],
     },
     "MonsterModNotForItems": {
@@ -93,6 +100,89 @@ ITEM_CLASSES = {
 # gracefully (every stat falls back to raw id+range) when no matching
 # translation entry exists, exactly as if this dataset were unavailable.
 STAT_TRANSLATIONS: list = []
+
+# Shapes below mirror real RePoE essences.min.json / fossils.min.json /
+# crafting_bench_options.min.json entries (fetched live while building
+# this feature), trimmed to what the matching logic needs, and reusing
+# mod_ids already defined in MODS above.
+ESSENCES = {
+    "Metadata/Items/Currency/CurrencyEssenceAnger1": {
+        "name": "Muttering Essence of Anger", "item_level_restriction": 45,
+        "type": {"tier": 2, "is_corruption_only": False},
+        "mods": {"Belt": "BeltFlaskLifeRecoveryRate1", "Amulet": "IncreasedLife1"},
+    },
+    "Metadata/Items/Currency/CurrencyCorruptMonolith": {
+        # A real quirk: "Remnant of Corruption" ships in this dataset
+        # with no "mods" at all -- it isn't a real mod-granting essence
+        # and must be skipped, not shown with a blank guarantee.
+        "name": "Remnant of Corruption", "item_level_restriction": None,
+        "type": {"tier": 0, "is_corruption_only": False},
+        "mods": {},
+    },
+    "Metadata/Items/Currency/CurrencyEssenceHysteria": {
+        "name": "Essence of Hysteria", "item_level_restriction": 83,
+        "type": {"tier": 7, "is_corruption_only": True},
+        "mods": {"Belt": "IncreasedLife1"},
+    },
+    "Metadata/Items/Currency/CurrencyEssenceOtherSlot": {
+        # Has real mods, just none for Belt/Amulet -- must not appear
+        # when looking up a Leather Belt.
+        "name": "Essence of Some Other Slot", "item_level_restriction": 20,
+        "type": {"tier": 1, "is_corruption_only": False},
+        "mods": {"Two Hand Sword": "BeltFlaskLifeRecoveryRate1"},
+    },
+}
+
+FOSSILS = {
+    "Metadata/Items/Currency/CurrencyDelveCraftingAbyss": {
+        "name": "Hollow Fossil",
+        "allowed_tags": ["weapon", "helmet", "boots", "gloves", "body_armour"],
+        "forbidden_tags": [], "forced_mods": ["IncreasedLife1"],
+        "positive_mod_weights": [], "negative_mod_weights": [],
+    },
+    "Metadata/Items/Currency/CurrencyDelveCraftingLife": {
+        "name": "Dense Fossil", "allowed_tags": [], "forbidden_tags": [],
+        "forced_mods": [],
+        "positive_mod_weights": [{"tag": "resource", "weight": 1000}],
+        "negative_mod_weights": [{"tag": "flask", "weight": 15}],
+    },
+    "Metadata/Items/Currency/CurrencyDelveCraftingGhost": {
+        # forced_mods names a mod_id that doesn't resolve in MODS --
+        # must be skipped safely rather than raising or inventing a name.
+        "name": "Fossil With Unknown Forced Mod", "allowed_tags": [], "forbidden_tags": [],
+        "forced_mods": ["NoSuchModId"],
+        "positive_mod_weights": [], "negative_mod_weights": [],
+    },
+}
+
+BENCH_OPTIONS = [
+    {
+        "actions": {"add_explicit_mod": "IncreasedLife1"}, "bench_tier": 1,
+        "master": "Crafting Bench", "item_classes": ["Belt", "Amulet"],
+        "cost": {"Metadata/Items/Currency/CurrencyRerollMagic": 1},
+    },
+    {
+        "actions": {"add_explicit_mod": "BeltFlaskLifeRecoveryRate1"}, "bench_tier": 2,
+        "master": "Crafting Bench", "item_classes": ["Belt"],
+        "cost": {"Metadata/Items/Currency/CurrencyRerollSocketNumbers": 5},
+    },
+    {
+        # mod_id doesn't resolve in MODS -- must be skipped.
+        "actions": {"add_explicit_mod": "UnknownModIdNotInMods"}, "bench_tier": 1,
+        "master": "Crafting Bench", "item_classes": ["Belt"], "cost": {},
+    },
+    {
+        # Real mod, but wrong item class for a belt lookup -- must be skipped.
+        "actions": {"add_explicit_mod": "IncreasedLife1"}, "bench_tier": 0,
+        "master": "Crafting Bench", "item_classes": ["Two Hand Sword"],
+        "cost": {"Metadata/Items/Currency/CurrencyRerollMagic": 1},
+    },
+    {
+        # Not an add_explicit_mod action at all -- out of scope, must be skipped.
+        "actions": {"change_socket_count": 2}, "bench_tier": 0,
+        "master": "Crafting Bench", "item_classes": ["Belt"], "cost": {},
+    },
+]
 
 # Real RePoE stat_translations.min.json entries (fetched live while
 # building this feature, not invented) -- used by the dedicated
@@ -147,6 +237,12 @@ def _fetch_factory(calls: list):
             return BASE_ITEMS
         if "stat_translations" in url:
             return STAT_TRANSLATIONS
+        if "essences" in url:
+            return ESSENCES
+        if "fossils" in url:
+            return FOSSILS
+        if "crafting_bench_options" in url:
+            return BENCH_OPTIONS
         if "mods" in url:
             return MODS
         raise AssertionError(f"unexpected URL: {url}")
@@ -484,6 +580,244 @@ class SuggestCraftsTranslationIntegrationTests(unittest.TestCase):
                 # STAT_TRANSLATIONS fixture is empty -- every line falls
                 # back to "no translation", never a guess.
                 self.assertTrue(all(line["text"] is None for line in mod["translated_lines"]))
+            conn.close()
+
+
+class SuggestEssenceOptionsTests(unittest.TestCase):
+    def test_no_base_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_essence_options(conn, base_name=None)
+            self.assertEqual(result["status"], "sem_base")
+            conn.close()
+
+    def test_base_not_found(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_essence_options(
+                conn, base_name="Not A Real Base", fetch_fn=_fetch_factory([]),
+            )
+            self.assertEqual(result["status"], "base_nao_encontrada")
+            conn.close()
+
+    def test_guaranteed_mod_for_this_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_essence_options(conn, base_name="Leather Belt", fetch_fn=_fetch_factory([]))
+            self.assertEqual(result["status"], "ok")
+            names = {o["essence_name"] for o in result["options"]}
+            self.assertIn("Muttering Essence of Anger", names)
+            matching = next(o for o in result["options"] if o["essence_name"] == "Muttering Essence of Anger")
+            self.assertEqual(matching["forced_mod"]["mod_id"], "BeltFlaskLifeRecoveryRate1")
+            self.assertEqual(matching["tier"], 2)
+            conn.close()
+
+    def test_corruption_only_essence_is_flagged_not_excluded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_essence_options(conn, base_name="Leather Belt", fetch_fn=_fetch_factory([]))
+            matching = next(o for o in result["options"] if o["essence_name"] == "Essence of Hysteria")
+            self.assertTrue(matching["is_corruption_only"])
+            self.assertEqual(matching["forced_mod"]["mod_id"], "IncreasedLife1")
+            conn.close()
+
+    def test_essence_with_no_mods_for_this_item_class_is_excluded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_essence_options(conn, base_name="Leather Belt", fetch_fn=_fetch_factory([]))
+            names = {o["essence_name"] for o in result["options"]}
+            self.assertNotIn("Essence of Some Other Slot", names)
+            conn.close()
+
+    def test_remnant_of_corruption_never_appears(self):
+        # The one real essences.min.json entry with an empty "mods" dict.
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_essence_options(conn, base_name="Leather Belt", fetch_fn=_fetch_factory([]))
+            names = {o["essence_name"] for o in result["options"]}
+            self.assertNotIn("Remnant of Corruption", names)
+            conn.close()
+
+    def test_item_level_restriction_reported_but_not_filtered(self):
+        # See module docstring: min-vs-max semantics couldn't be
+        # confirmed, so this is never used to exclude an option.
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_essence_options(conn, base_name="Leather Belt", fetch_fn=_fetch_factory([]))
+            matching = next(o for o in result["options"] if o["essence_name"] == "Muttering Essence of Anger")
+            self.assertEqual(matching["item_level_restriction"], 45)
+            conn.close()
+
+
+class SuggestBenchCraftsTests(unittest.TestCase):
+    def test_no_base_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_bench_crafts(conn, base_name=None)
+            self.assertEqual(result["status"], "sem_base")
+            conn.close()
+
+    def test_base_not_found(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_bench_crafts(
+                conn, base_name="Not A Real Base", fetch_fn=_fetch_factory([]),
+            )
+            self.assertEqual(result["status"], "base_nao_encontrada")
+            conn.close()
+
+    def test_matching_item_class_options_included_with_resolved_cost(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_bench_crafts(conn, base_name="Leather Belt", fetch_fn=_fetch_factory([]))
+            self.assertEqual(result["status"], "ok")
+            mod_ids = {o["mod"]["mod_id"] for o in result["options"]}
+            self.assertEqual(mod_ids, {"IncreasedLife1", "BeltFlaskLifeRecoveryRate1"})
+            life_option = next(o for o in result["options"] if o["mod"]["mod_id"] == "IncreasedLife1")
+            self.assertEqual(life_option["cost"], [{"name": "Orb of Alteration", "amount": 1}])
+            conn.close()
+
+    def test_wrong_item_class_excluded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_bench_crafts(conn, base_name="Leather Belt", fetch_fn=_fetch_factory([]))
+            # The Two-Hand-Sword-only IncreasedLife1 bench option must not
+            # be double counted/confused with the Belt/Amulet one sharing
+            # the same mod_id.
+            life_options = [o for o in result["options"] if o["mod"]["mod_id"] == "IncreasedLife1"]
+            self.assertEqual(len(life_options), 1)
+            self.assertEqual(life_options[0]["bench_tier"], 1)
+            conn.close()
+
+    def test_unresolvable_mod_id_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_bench_crafts(conn, base_name="Leather Belt", fetch_fn=_fetch_factory([]))
+            mod_ids = {o["mod"]["mod_id"] for o in result["options"]}
+            self.assertNotIn("UnknownModIdNotInMods", mod_ids)
+            conn.close()
+
+    def test_non_mod_bench_actions_never_appear(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_bench_crafts(conn, base_name="Leather Belt", fetch_fn=_fetch_factory([]))
+            # Every option must carry a resolved "mod" -- the
+            # change_socket_count-only entry must never surface here.
+            self.assertTrue(all(o.get("mod") for o in result["options"]))
+            conn.close()
+
+
+class SuggestFossilEffectsTests(unittest.TestCase):
+    def test_no_base_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_fossil_effects(conn, base_name=None, fossil_name="Hollow Fossil")
+            self.assertEqual(result["status"], "sem_base")
+            conn.close()
+
+    def test_no_fossil_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_fossil_effects(conn, base_name="Leather Belt", fossil_name=None)
+            self.assertEqual(result["status"], "sem_fossil")
+            conn.close()
+
+    def test_base_not_found(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_fossil_effects(
+                conn, base_name="Not A Real Base", fossil_name="Hollow Fossil", fetch_fn=_fetch_factory([]),
+            )
+            self.assertEqual(result["status"], "base_nao_encontrada")
+            conn.close()
+
+    def test_fossil_not_found(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_fossil_effects(
+                conn, base_name="Leather Belt", fossil_name="Not A Real Fossil", fetch_fn=_fetch_factory([]),
+            )
+            self.assertEqual(result["status"], "fossil_nao_encontrado")
+            conn.close()
+
+    def test_allowed_tags_restriction_marks_base_unusable(self):
+        # Hollow Fossil's allowed_tags (weapon/helmet/boots/gloves/
+        # body_armour) don't intersect a belt's tags at all.
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_fossil_effects(
+                conn, base_name="Leather Belt", fossil_name="Hollow Fossil", fetch_fn=_fetch_factory([]),
+            )
+            self.assertEqual(result["status"], "ok")
+            self.assertFalse(result["usable_on_this_base"])
+            conn.close()
+
+    def test_forced_mods_resolved_with_full_details(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_fossil_effects(
+                conn, base_name="Leather Belt", fossil_name="Hollow Fossil", fetch_fn=_fetch_factory([]),
+            )
+            self.assertEqual(len(result["forced_mods"]), 1)
+            self.assertEqual(result["forced_mods"][0]["mod_id"], "IncreasedLife1")
+            conn.close()
+
+    def test_fossil_with_no_allowed_tags_restriction_is_usable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_fossil_effects(
+                conn, base_name="Leather Belt", fossil_name="Dense Fossil", fetch_fn=_fetch_factory([]),
+            )
+            self.assertEqual(result["status"], "ok")
+            self.assertTrue(result["usable_on_this_base"])
+            conn.close()
+
+    def test_mods_tagged_boosted_suppressed_or_unaffected(self):
+        # Dense Fossil boosts "resource" (IncreasedLife1's implicit_tags
+        # include it) and suppresses "flask" (BeltFlaskLifeRecoveryRate1).
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_fossil_effects(
+                conn, base_name="Leather Belt", fossil_name="Dense Fossil", fetch_fn=_fetch_factory([]),
+            )
+            by_id = {m["mod_id"]: m for m in result["prefixes"] + result["suffixes"]}
+            self.assertEqual(by_id["IncreasedLife1"]["fossil_effect"], "boosted")
+            self.assertEqual(by_id["BeltFlaskLifeRecoveryRate1"]["fossil_effect"], "suppressed")
+            conn.close()
+
+    def test_boosted_and_suppressed_tags_reported_raw(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_fossil_effects(
+                conn, base_name="Leather Belt", fossil_name="Dense Fossil", fetch_fn=_fetch_factory([]),
+            )
+            self.assertEqual(result["boosted_tags"], ["resource"])
+            self.assertEqual(result["suppressed_tags"], ["flask"])
+            conn.close()
+
+    def test_unresolvable_forced_mod_skipped_not_invented(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_fossil_effects(
+                conn, base_name="Leather Belt", fossil_name="Fossil With Unknown Forced Mod",
+                fetch_fn=_fetch_factory([]),
+            )
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["forced_mods"], [])
+            conn.close()
+
+    def test_item_level_filter_still_applies_to_the_underlying_pool(self):
+        # Same hard gate as suggest_crafts: an item_level of 7 excludes
+        # IncreasedLife1 (required_level 10) from prefixes/suffixes.
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_fossil_effects(
+                conn, base_name="Leather Belt", fossil_name="Dense Fossil", item_level=7,
+                fetch_fn=_fetch_factory([]),
+            )
+            ids = {m["mod_id"] for m in result["prefixes"] + result["suffixes"]}
+            self.assertNotIn("IncreasedLife1", ids)
+            self.assertIn("BeltFlaskLifeRecoveryRate1", ids)
             conn.close()
 
 
