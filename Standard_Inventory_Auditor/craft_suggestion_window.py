@@ -136,6 +136,29 @@ class CraftSuggestionWindow(tk.Toplevel):
 
 
 def _format_mod(mod: dict) -> str:
-    stats = "; ".join(f"{s['stat_id']} {s['min']}-{s['max']}" for s in mod["stats"])
+    stats_by_id = {s["stat_id"]: s for s in mod["stats"]}
+    lines = mod.get("translated_lines")
+    if lines:
+        parts = []
+        for line in lines:
+            if line["text"] is not None:
+                # RePoE marks some stats (e.g. engine-internal "dummy"
+                # stats) as translating to an intentionally empty
+                # string -- that's a real, confident translation, just
+                # one with nothing to show, so skip it rather than
+                # leaving a stray separator in the display.
+                if line["text"]:
+                    parts.append(line["text"])
+            else:
+                # Couldn't confidently translate this group -- fall back to
+                # the raw stat id(s) + range for just this line, never the
+                # whole mod (see craft_lookup.translate_mod_stats).
+                parts.append("; ".join(
+                    f"{stat_id} {stats_by_id[stat_id]['min']}-{stats_by_id[stat_id]['max']}"
+                    for stat_id in line["stat_ids"]
+                ))
+        stats = " | ".join(parts)
+    else:
+        stats = "; ".join(f"{s['stat_id']} {s['min']}-{s['max']}" for s in mod["stats"])
     name = mod["name"] or "(sem nome de afixo)"
     return f"[nível {mod['required_level']:>3}] {name} — {stats}"

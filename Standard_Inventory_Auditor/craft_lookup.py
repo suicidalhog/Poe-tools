@@ -12,13 +12,21 @@ sugestão de preço / craft" section for the full rationale):
   whole affix pool, which this module doesn't model.
 - No fossils, metacrafts, or Crafting Bench options -- those change the
   eligible mod pool in ways this module doesn't attempt to reason about.
-- Stats are shown as their raw RePoE stat id plus numeric min/max range,
-  *not* as human-readable PoE text. Turning a stat id into the exact
-  in-game wording requires RePoE's ``stat_translations.json``, which has
-  real conditional/multi-argument logic (different wording for
-  "increased" vs "reduced", singular vs plural, etc.) -- getting that
-  wrong would be worse than a slightly technical stat id, so phase 1
-  does not attempt it.
+- Each stat's raw RePoE stat id plus numeric min/max range is always
+  kept (``eligible_mods``'s ``stats`` field, unchanged). Separately,
+  ``suggest_crafts`` also attaches a best-effort human-readable
+  translation (``translated_lines``) using RePoE's own
+  ``stat_translations.min.json`` -- the same data and condition/handler
+  logic the game itself uses to turn a stat id + value into text (e.g.
+  turning the two stats "minimum added fire damage" and "maximum added
+  fire damage" into one line, "Adds 1-10 to 20-50 Fire Damage"). This
+  module only recognizes a conservative subset of RePoE's
+  ``index_handlers`` (see ``_SUPPORTED_INDEX_HANDLERS``); when a
+  translation can't be confidently produced -- an unrecognized handler,
+  no matching condition, or a value/format mismatch -- ``text`` is
+  ``None`` for that group and callers must show the raw stat id(s) +
+  range instead. Never guess at a translation: a wrong-but-authoritative-
+  looking mod description is worse than a technical stat id.
 - This never reports a probability or a guarantee. A mod showing up
   here means "this mod's spawn weight is non-zero for at least one of
   this base's tags today", i.e. it is possible. It says nothing about
@@ -62,6 +70,7 @@ DATASET_FILES = {
     "mods": "mods.min.json",
     "base_items": "base_items.min.json",
     "item_classes": "item_classes.min.json",
+    "stat_translations": "stat_translations.min.json",
 }
 CACHE_HOURS = 24
 USER_AGENT = (
@@ -309,6 +318,166 @@ def eligible_mods(mods: dict, base_tags: set[str], *, item_level: int | None = N
     return results
 
 
+# Only these RePoE index_handlers are recognized. Anything else makes a
+# translation attempt return None rather than risk a silently wrong
+# number (e.g. a handler added in a later game version this dataset
+# snapshot doesn't yet reflect, or an obscure one never seen in
+# practice). Verified live against a real stat_translations.min.json
+# fetch while building this, not assumed from memory.
+_SUPPORTED_INDEX_HANDLERS: dict[str, Callable[[float], float]] = {
+    "negate": lambda v: -v,
+    "double": lambda v: v * 2,
+    "negate_and_double": lambda v: -v * 2,
+    "multiply_by_four": lambda v: v * 4,
+    "divide_by_one_hundred": lambda v: v / 100,
+    "divide_by_ten_1dp_if_required": lambda v: v / 10,
+    "milliseconds_to_seconds": lambda v: v / 1000,
+    "milliseconds_to_seconds_2dp": lambda v: v / 1000,
+    "per_minute_to_per_second": lambda v: v / 60,
+    "per_minute_to_per_second_2dp_if_required": lambda v: v / 60,
+}
+
+_MAX_TRANSLATION_GROUP = 4  # the longest "ids" list observed in RePoE's own data
+
+
+def build_stat_translation_index(stat_translations: list[dict]) -> dict[tuple[str, ...], dict]:
+    """Index RePoE's ``stat_translations`` entries by their exact id tuple.
+
+    When two entries share the same id tuple (rare), the first one
+    encountered wins -- RePoE lists entries in the order the game's own
+    data does, and silently overwriting an earlier match with a later,
+    possibly-edge-case one is riskier than just keeping the first.
+    """
+    index: dict[tuple[str, ...], dict] = {}
+    for entry in stat_translations:
+        key = tuple(entry.get("ids", []))
+        if key and key not in index:
+            index[key] = entry
+    return index
+
+
+def _apply_index_handlers(value: float, handlers: list[str]) -> float | None:
+    """Apply a chain of RePoE index handlers to a raw stat value.
+
+    Returns ``None`` the moment an unrecognized handler is hit --
+    callers must treat that as "can't confidently translate this",
+    never substitute the untransformed value and pretend it's right.
+    """
+    result = value
+    for handler in handlers:
+        fn = _SUPPORTED_INDEX_HANDLERS.get(handler)
+        if fn is None:
+            return None
+        result = fn(result)
+    return result
+
+
+def _format_translated_number(value: float) -> str:
+    if float(value).is_integer():
+        return str(int(value))
+    return f"{value:.2f}".rstrip("0").rstrip(".")
+
+
+def _translation_condition_matches(condition: dict, min_value: float, max_value: float) -> bool:
+    if "min" in condition and min_value < condition["min"]:
+        return False
+    if "max" in condition and max_value > condition["max"]:
+        return False
+    return True
+
+
+def _render_translation_variant(variant: dict, values: list[tuple[float, float]]) -> str | None:
+    conditions = variant.get("condition", [])
+    formats = variant.get("format", [])
+    handlers_list = variant.get("index_handlers", [])
+    if not (len(conditions) == len(formats) == len(handlers_list) == len(values)):
+        return None
+    if not all(_translation_condition_matches(c, v[0], v[1]) for c, v in zip(conditions, values)):
+        return None
+
+    placeholder_texts = []
+    for (min_v, max_v), fmt, handlers in zip(values, formats, handlers_list):
+        if fmt == "ignore":
+            placeholder_texts.append("")
+            continue
+        transformed_min = _apply_index_handlers(min_v, handlers)
+        transformed_max = _apply_index_handlers(max_v, handlers)
+        if transformed_min is None or transformed_max is None:
+            return None
+        low, high = sorted((transformed_min, transformed_max))
+        text = (
+            _format_translated_number(low) if low == high
+            else f"{_format_translated_number(low)}-{_format_translated_number(high)}"
+        )
+        if fmt == "+#" and low >= 0:
+            text = f"+{text}"
+        placeholder_texts.append(text)
+
+    try:
+        return variant["string"].format(*placeholder_texts)
+    except (IndexError, KeyError):
+        return None
+
+
+def translate_stat_group(
+    translation_index: dict[tuple[str, ...], dict], stat_ids: tuple[str, ...], values: list[tuple[float, float]],
+) -> str | None:
+    """Render one combined translated line for ``stat_ids`` taken together.
+
+    Returns ``None`` when this exact id combination has no RePoE
+    translation entry, or when no candidate English variant's
+    condition/handler combination can be confidently rendered --
+    callers must fall back to the raw stat id(s) + numeric range.
+    """
+    entry = translation_index.get(stat_ids)
+    if entry is None:
+        return None
+    for variant in entry.get("English", []):
+        rendered = _render_translation_variant(variant, values)
+        if rendered is not None:
+            return rendered
+    return None
+
+
+def translate_mod_stats(translation_index: dict[tuple[str, ...], dict], stats: list[dict]) -> list[dict]:
+    """Group and translate a mod's ordered ``stats`` list into display lines.
+
+    Some mods are only translatable as a *group* of consecutive stats,
+    not stat-by-stat -- most commonly "Adds # to # <Damage Type>
+    Damage", which RePoE represents as two separate stats (a minimum-
+    and a maximum-added-damage id) combined into one line. This greedily
+    tries the longest matching consecutive group first (RePoE's own
+    data never combines more than a handful of ids), then shorter
+    groups, then falls back to a single untranslated stat.
+
+    Returns a list of ``{"stat_ids": [...], "text": str | None}`` --
+    ``text`` is ``None`` when no translation could be confidently
+    produced for that group, in which case the caller should show the
+    raw stat id(s) and numeric range(s) instead, exactly as before this
+    feature existed.
+    """
+    lines = []
+    i = 0
+    n = len(stats)
+    while i < n:
+        matched = False
+        for length in range(min(_MAX_TRANSLATION_GROUP, n - i), 0, -1):
+            group = stats[i:i + length]
+            stat_ids = tuple(s["stat_id"] for s in group)
+            values = [(s["min"], s["max"]) for s in group]
+            text = translate_stat_group(translation_index, stat_ids, values)
+            if text is not None:
+                lines.append({"stat_ids": list(stat_ids), "text": text})
+                i += length
+                matched = True
+                break
+        if not matched:
+            single = stats[i]
+            lines.append({"stat_ids": [single["stat_id"]], "text": None})
+            i += 1
+    return lines
+
+
 def suggest_crafts(
     conn: sqlite3.Connection, *, base_name: str | None, item_level: int | None = None,
     fetch_fn: Callable[[str], dict] | None = None, force_refresh: bool = False,
@@ -348,6 +517,10 @@ def suggest_crafts(
         base_tags.update(entry.get("tags", []))
     mods = get_dataset(conn, "mods", fetch_fn=fetch_fn, force_refresh=force_refresh)
     all_mods = eligible_mods(mods, base_tags, item_level=item_level)
+    stat_translations = get_dataset(conn, "stat_translations", fetch_fn=fetch_fn, force_refresh=force_refresh)
+    translation_index = build_stat_translation_index(stat_translations)
+    for mod in all_mods:
+        mod["translated_lines"] = translate_mod_stats(translation_index, mod["stats"])
     return {
         "status": "ok",
         "ambiguous": found["ambiguous"],

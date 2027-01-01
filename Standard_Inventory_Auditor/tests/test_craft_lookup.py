@@ -89,6 +89,54 @@ ITEM_CLASSES = {
     "Amulet": {"name": "Amulets"},
 }
 
+# Empty by default: suggest_crafts's translation step must degrade
+# gracefully (every stat falls back to raw id+range) when no matching
+# translation entry exists, exactly as if this dataset were unavailable.
+STAT_TRANSLATIONS: list = []
+
+# Real RePoE stat_translations.min.json entries (fetched live while
+# building this feature, not invented) -- used by the dedicated
+# translation tests below.
+REAL_FIRE_DAMAGE_TRANSLATION = {
+    "ids": ["local_minimum_added_fire_damage", "local_maximum_added_fire_damage"],
+    "English": [
+        {
+            "condition": [{}, {}],
+            "format": ["#", "#"],
+            "index_handlers": [[], []],
+            "string": "Adds {0} to {1} Fire Damage",
+        },
+    ],
+}
+REAL_ROGUE_MARKERS_TRANSLATION = {
+    "ids": ["heist_coins_from_monsters_+%"],
+    "English": [
+        {
+            "condition": [{"min": 1}],
+            "format": ["#"],
+            "index_handlers": [[]],
+            "string": "{0}% increased Rogue's Markers dropped by monsters",
+        },
+        {
+            "condition": [{"max": -1}],
+            "format": ["#"],
+            "index_handlers": [["negate"]],
+            "string": "{0}% reduced Rogue's Markers dropped by monsters",
+        },
+    ],
+}
+REAL_SINGLE_FIXED_TEXT_TRANSLATION = {
+    "ids": ["+1_max_charged_attack_stages"],
+    "English": [
+        {
+            "condition": [{}],
+            "format": ["ignore"],
+            "index_handlers": [[]],
+            "string": "+1 to maximum Blade Flurry stages",
+        },
+    ],
+}
+
 
 def _fetch_factory(calls: list):
     def fetch(url: str) -> dict:
@@ -97,6 +145,8 @@ def _fetch_factory(calls: list):
             return ITEM_CLASSES
         if "base_items" in url:
             return BASE_ITEMS
+        if "stat_translations" in url:
+            return STAT_TRANSLATIONS
         if "mods" in url:
             return MODS
         raise AssertionError(f"unexpected URL: {url}")
@@ -293,9 +343,9 @@ class SuggestCraftsTests(unittest.TestCase):
             fetch = _fetch_factory(calls)
             cl.suggest_crafts(conn, base_name="Leather Belt", fetch_fn=fetch)
             cl.suggest_crafts(conn, base_name="Fox Talisman", fetch_fn=fetch)
-            # Both datasets (mods, base_items) fetched once each, reused
-            # across both lookups.
-            self.assertEqual(len(calls), 2)
+            # All three datasets (mods, base_items, stat_translations)
+            # fetched once each, reused across both lookups.
+            self.assertEqual(len(calls), 3)
             conn.close()
 
     def test_force_refresh_bypasses_cache(self):
@@ -314,9 +364,126 @@ class SuggestCraftsTests(unittest.TestCase):
             calls: list[str] = []
             fetch = _fetch_factory(calls)
             cl.suggest_crafts(conn, base_name="Leather Belt", fetch_fn=fetch)
-            self.assertEqual(len(calls), 2)  # base_items + mods, first fetch
+            self.assertEqual(len(calls), 3)  # base_items + mods + stat_translations, first fetch
             cl.suggest_crafts(conn, base_name="Leather Belt", fetch_fn=fetch, force_refresh=True)
-            self.assertEqual(len(calls), 4)  # both datasets re-fetched
+            self.assertEqual(len(calls), 6)  # all three datasets re-fetched
+            conn.close()
+
+
+class BuildStatTranslationIndexTests(unittest.TestCase):
+    def test_indexes_by_exact_id_tuple(self):
+        index = cl.build_stat_translation_index([REAL_FIRE_DAMAGE_TRANSLATION, REAL_ROGUE_MARKERS_TRANSLATION])
+        self.assertIn(("local_minimum_added_fire_damage", "local_maximum_added_fire_damage"), index)
+        self.assertIn(("heist_coins_from_monsters_+%",), index)
+
+    def test_first_entry_wins_on_duplicate_id_tuple(self):
+        other = {"ids": ["+1_max_charged_attack_stages"], "English": [{"condition": [{}], "format": ["ignore"], "index_handlers": [[]], "string": "SHOULD NOT WIN"}]}
+        index = cl.build_stat_translation_index([REAL_SINGLE_FIXED_TEXT_TRANSLATION, other])
+        self.assertEqual(index[("+1_max_charged_attack_stages",)]["English"][0]["string"], "+1 to maximum Blade Flurry stages")
+
+
+class TranslateStatGroupTests(unittest.TestCase):
+    """Uses real RePoE stat_translations.min.json entries (fetched live
+    while building this feature -- see the fixtures above), not invented
+    ones, since getting this format wrong is exactly the risk this
+    feature's conservative fallback-to-None design exists to avoid."""
+
+    def setUp(self):
+        self.index = cl.build_stat_translation_index([
+            REAL_FIRE_DAMAGE_TRANSLATION, REAL_ROGUE_MARKERS_TRANSLATION, REAL_SINGLE_FIXED_TEXT_TRANSLATION,
+        ])
+
+    def test_two_id_damage_range_combines_into_one_line(self):
+        text = cl.translate_stat_group(
+            self.index,
+            ("local_minimum_added_fire_damage", "local_maximum_added_fire_damage"),
+            [(1, 10), (20, 50)],
+        )
+        self.assertEqual(text, "Adds 1-10 to 20-50 Fire Damage")
+
+    def test_exact_roll_shows_single_number_not_a_range(self):
+        text = cl.translate_stat_group(
+            self.index,
+            ("local_minimum_added_fire_damage", "local_maximum_added_fire_damage"),
+            [(5, 5), (5, 5)],
+        )
+        self.assertEqual(text, "Adds 5 to 5 Fire Damage")
+
+    def test_positive_condition_picks_increased_wording(self):
+        text = cl.translate_stat_group(self.index, ("heist_coins_from_monsters_+%",), [(10, 20)])
+        self.assertEqual(text, "10-20% increased Rogue's Markers dropped by monsters")
+
+    def test_negative_condition_picks_reduced_wording_and_negates_value(self):
+        text = cl.translate_stat_group(self.index, ("heist_coins_from_monsters_+%",), [(-20, -10)])
+        # raw values are negative (matches the "max": -1 condition); the
+        # "negate" handler flips them positive for display, and sorts
+        # correctly afterwards (negating swaps which bound is larger).
+        self.assertEqual(text, "10-20% reduced Rogue's Markers dropped by monsters")
+
+    def test_ignore_format_value_is_not_substituted(self):
+        text = cl.translate_stat_group(self.index, ("+1_max_charged_attack_stages",), [(1, 1)])
+        self.assertEqual(text, "+1 to maximum Blade Flurry stages")
+
+    def test_unknown_id_tuple_returns_none(self):
+        text = cl.translate_stat_group(self.index, ("totally_made_up_stat",), [(1, 2)])
+        self.assertIsNone(text)
+
+    def test_unsupported_index_handler_returns_none_not_a_guess(self):
+        entry = {
+            "ids": ["some_stat"],
+            "English": [{"condition": [{}], "format": ["#"], "index_handlers": [["some_future_handler"]], "string": "{0}"}],
+        }
+        index = cl.build_stat_translation_index([entry])
+        text = cl.translate_stat_group(index, ("some_stat",), [(1, 2)])
+        self.assertIsNone(text)
+
+
+class TranslateModStatsTests(unittest.TestCase):
+    def setUp(self):
+        self.index = cl.build_stat_translation_index([
+            REAL_FIRE_DAMAGE_TRANSLATION, REAL_ROGUE_MARKERS_TRANSLATION,
+        ])
+
+    def test_consecutive_stats_grouped_into_one_translated_line(self):
+        stats = [
+            {"stat_id": "local_minimum_added_fire_damage", "min": 1, "max": 10},
+            {"stat_id": "local_maximum_added_fire_damage", "min": 20, "max": 50},
+        ]
+        lines = cl.translate_mod_stats(self.index, stats)
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(lines[0]["text"], "Adds 1-10 to 20-50 Fire Damage")
+        self.assertEqual(lines[0]["stat_ids"], ["local_minimum_added_fire_damage", "local_maximum_added_fire_damage"])
+
+    def test_untranslatable_stat_falls_back_to_none_per_line(self):
+        stats = [{"stat_id": "totally_unknown_stat", "min": 1, "max": 2}]
+        lines = cl.translate_mod_stats(self.index, stats)
+        self.assertEqual(lines, [{"stat_ids": ["totally_unknown_stat"], "text": None}])
+
+    def test_mixed_translatable_and_untranslatable_stats(self):
+        stats = [
+            {"stat_id": "heist_coins_from_monsters_+%", "min": 10, "max": 20},
+            {"stat_id": "totally_unknown_stat", "min": 1, "max": 2},
+        ]
+        lines = cl.translate_mod_stats(self.index, stats)
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(lines[0]["text"], "10-20% increased Rogue's Markers dropped by monsters")
+        self.assertIsNone(lines[1]["text"])
+
+    def test_empty_stats_returns_empty_lines(self):
+        self.assertEqual(cl.translate_mod_stats(self.index, []), [])
+
+
+class SuggestCraftsTranslationIntegrationTests(unittest.TestCase):
+    def test_mods_get_translated_lines_field(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = cl.suggest_crafts(conn, base_name="Leather Belt", fetch_fn=_fetch_factory([]))
+            self.assertEqual(result["status"], "ok")
+            for mod in result["prefixes"] + result["suffixes"]:
+                self.assertIn("translated_lines", mod)
+                # STAT_TRANSLATIONS fixture is empty -- every line falls
+                # back to "no translation", never a guess.
+                self.assertTrue(all(line["text"] is None for line in mod["translated_lines"]))
             conn.close()
 
 
