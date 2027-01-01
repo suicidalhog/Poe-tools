@@ -106,6 +106,40 @@ EXCHANGE_DIVINATION_PAYLOAD = {
 
 EXCHANGE_EMPTY_PAYLOAD = {"core": {"primary": "chaos"}, "items": [], "lines": []}
 
+EXCHANGE_OMEN_PAYLOAD = {
+    "core": {"primary": "chaos"},
+    "items": [{"id": "omen-of-whittling", "name": "Omen of Whittling"}],
+    "lines": [{"id": "omen-of-whittling", "primaryValue": 74.5}],
+}
+
+EXCHANGE_TATTOO_PAYLOAD = {
+    "core": {"primary": "chaos"},
+    "items": [{"id": "tattoo-of-the-tawhoa-shaman", "name": "Tattoo of the Tawhoa Shaman"}],
+    "lines": [{"id": "tattoo-of-the-tawhoa-shaman", "primaryValue": 4.68}],
+}
+
+# Mirrors a real poe.ninja UniqueRelic/UniqueTincture stash-item overview
+# entry -- same shape as UNIQUE_WEAPON_PAYLOAD above.
+UNIQUE_RELIC_PAYLOAD = {
+    "lines": [
+        {
+            "name": "Maven's Writ", "baseType": "Large Relic", "chaosValue": 5.0,
+            "divineValue": None, "exaltedValue": None, "variant": None, "links": None,
+            "listingCount": 12,
+        },
+    ],
+}
+
+UNIQUE_TINCTURE_PAYLOAD = {
+    "lines": [
+        {
+            "name": "Mightblood Ire", "baseType": "Ironwood Tincture", "chaosValue": 1.0,
+            "divineValue": None, "exaltedValue": None, "variant": None, "links": None,
+            "listingCount": 8,
+        },
+    ],
+}
+
 
 def _fake_fetch_factory(payload_by_url_fragment: dict[str, dict], calls: list):
     def fetch(url: str) -> dict:
@@ -148,6 +182,42 @@ class ClassifySourceAndTypeTests(unittest.TestCase):
         # Divination Card is its own Rarity; item_class isn't a reliable
         # signal for it, so this must not depend on it being passed.
         self.assertEqual(pl.classify_source_and_type("Divination Card", None), ("exchange", "DivinationCard"))
+
+    def test_unique_jewel_matches_the_real_plural_item_class(self):
+        # Regression test for a real bug: the dict used to key this as
+        # singular "jewel", which never matched PoE's real (plural)
+        # "Item Class: Jewels" clipboard line.
+        self.assertEqual(pl.classify_source_and_type("Unique", "Jewels"), ("item", "UniqueJewel"))
+        self.assertEqual(pl.classify_source_and_type("Unique", "Abyss Jewels"), ("item", "UniqueJewel"))
+
+    def test_rare_cluster_jewel_is_unmapped_despite_sharing_jewels_class(self):
+        # Cluster Jewels share "Item Class: Jewels" with ordinary jewels
+        # but are (in practice) always Rare rarity -- the UNIQUE_ONLY
+        # gate must keep them from accidentally matching UniqueJewel.
+        self.assertIsNone(pl.classify_source_and_type("Rare", "Jewels"))
+
+    def test_unique_relic_any_size_tier(self):
+        self.assertEqual(pl.classify_source_and_type("Unique", "Small Relics"), ("item", "UniqueRelic"))
+        self.assertEqual(pl.classify_source_and_type("Unique", "Medium Relics"), ("item", "UniqueRelic"))
+        self.assertEqual(pl.classify_source_and_type("Unique", "Large Relics"), ("item", "UniqueRelic"))
+
+    def test_non_unique_relic_is_unmapped(self):
+        self.assertIsNone(pl.classify_source_and_type("Rare", "Large Relics"))
+
+    def test_unique_tincture(self):
+        self.assertEqual(pl.classify_source_and_type("Unique", "Tinctures"), ("item", "UniqueTincture"))
+
+    def test_non_unique_tincture_is_unmapped(self):
+        # Normal/Magic tinctures aren't catalog-priced by poe.ninja at all.
+        self.assertIsNone(pl.classify_source_and_type("Magic", "Tinctures"))
+
+    def test_omen_and_tattoo_are_not_directly_mapped(self):
+        # Both share PoE1's generic "Stackable Currency" item class (see
+        # module docstring) -- they're only reachable through
+        # _EXCHANGE_ITEM_CLASS_FALLBACKS, exercised in SuggestPriceTests.
+        self.assertEqual(
+            pl.classify_source_and_type("Currency", "Stackable Currency"), ("currency", "Currency"),
+        )
 
 
 class FindExchangePriceTests(unittest.TestCase):
@@ -324,6 +394,49 @@ class SuggestPriceTests(unittest.TestCase):
             self.assertEqual(len(calls), 4)
             conn.close()
 
+    def test_omen_found_via_exchange_fallback_after_essence_fossil_oil_miss(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            calls: list[str] = []
+            fetch = _fake_fetch_factory({
+                "currency/overview": CURRENCY_PAYLOAD,
+                "type=Essence": EXCHANGE_EMPTY_PAYLOAD,
+                "type=Fossil": EXCHANGE_EMPTY_PAYLOAD,
+                "type=Oil": EXCHANGE_EMPTY_PAYLOAD,
+                "type=Omen": EXCHANGE_OMEN_PAYLOAD,
+            }, calls)
+            result = pl.suggest_price(
+                conn, rarity="Currency", item_name="Omen of Whittling",
+                item_class="Stackable Currency", fetch_fn=fetch,
+            )
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["poe_ninja_type"], "Omen")
+            self.assertEqual(result["chaos_value"], 74.5)
+            self.assertEqual(len(calls), 5)  # Currency, Essence, Fossil, Oil (all miss), then Omen (hit)
+            conn.close()
+
+    def test_tattoo_found_via_exchange_fallback_as_last_resort(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            calls: list[str] = []
+            fetch = _fake_fetch_factory({
+                "currency/overview": CURRENCY_PAYLOAD,
+                "type=Essence": EXCHANGE_EMPTY_PAYLOAD,
+                "type=Fossil": EXCHANGE_EMPTY_PAYLOAD,
+                "type=Oil": EXCHANGE_EMPTY_PAYLOAD,
+                "type=Omen": EXCHANGE_EMPTY_PAYLOAD,
+                "type=Tattoo": EXCHANGE_TATTOO_PAYLOAD,
+            }, calls)
+            result = pl.suggest_price(
+                conn, rarity="Currency", item_name="Tattoo of the Tawhoa Shaman",
+                item_class="Stackable Currency", fetch_fn=fetch,
+            )
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["poe_ninja_type"], "Tattoo")
+            self.assertEqual(result["chaos_value"], 4.68)
+            self.assertEqual(len(calls), 6)
+            conn.close()
+
     def test_stackable_currency_not_found_anywhere_tries_every_fallback_then_gives_up(self):
         with tempfile.TemporaryDirectory() as tmp:
             conn = connect_database(Path(tmp) / "db.sqlite3")
@@ -333,13 +446,63 @@ class SuggestPriceTests(unittest.TestCase):
                 "type=Essence": EXCHANGE_EMPTY_PAYLOAD,
                 "type=Fossil": EXCHANGE_EMPTY_PAYLOAD,
                 "type=Oil": EXCHANGE_EMPTY_PAYLOAD,
+                "type=Omen": EXCHANGE_EMPTY_PAYLOAD,
+                "type=Tattoo": EXCHANGE_EMPTY_PAYLOAD,
             }, calls)
             result = pl.suggest_price(
                 conn, rarity="Currency", item_name="Not A Real Currency Item",
                 item_class="Stackable Currency", fetch_fn=fetch,
             )
             self.assertEqual(result["status"], "nao_encontrado")
-            self.assertEqual(len(calls), 4)
+            self.assertEqual(len(calls), 6)
+            conn.close()
+
+    def test_unique_relic_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            calls: list[str] = []
+            fetch = _fake_fetch_factory({"item/overview": UNIQUE_RELIC_PAYLOAD}, calls)
+            result = pl.suggest_price(
+                conn, rarity="Unique", item_name="Maven's Writ", item_class="Large Relics", fetch_fn=fetch,
+            )
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["poe_ninja_type"], "UniqueRelic")
+            self.assertEqual(result["chaos_value"], 5.0)
+            conn.close()
+
+    def test_unique_tincture_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            calls: list[str] = []
+            fetch = _fake_fetch_factory({"item/overview": UNIQUE_TINCTURE_PAYLOAD}, calls)
+            result = pl.suggest_price(
+                conn, rarity="Unique", item_name="Mightblood Ire", item_class="Tinctures", fetch_fn=fetch,
+            )
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["poe_ninja_type"], "UniqueTincture")
+            self.assertEqual(result["chaos_value"], 1.0)
+            conn.close()
+
+    def test_magic_tincture_is_not_priced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = pl.suggest_price(
+                conn, rarity="Magic", item_name="Ironwood Tincture", item_class="Tinctures",
+            )
+            self.assertEqual(result["status"], "tipo_nao_mapeado")
+            conn.close()
+
+    def test_cluster_jewel_is_not_priced_even_though_item_class_is_shared_with_jewels(self):
+        # See module docstring: poe.ninja keys ClusterJewel lines by
+        # notable text + passive count, not by the item's own (randomized,
+        # Rare-rarity) flavor name -- so this deliberately stays unmapped
+        # rather than being wired to a lookup that could never match.
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = pl.suggest_price(
+                conn, rarity="Rare", item_name="Voll's Devotion", item_class="Jewels",
+            )
+            self.assertEqual(result["status"], "tipo_nao_mapeado")
             conn.close()
 
     def test_scarab_found_via_exchange_fallback_after_fragment_miss(self):

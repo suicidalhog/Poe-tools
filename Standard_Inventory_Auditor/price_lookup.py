@@ -25,10 +25,51 @@ What this does NOT do:
   uniques, currency, maps, gems and similar catalog-priced items --
   rares are valued case-by-case by players based on their specific
   rolled mods, which this project does not attempt to evaluate.
-- It does not cover every item class yet. ``ITEM_CLASS_TO_TYPE`` below
-  is deliberately short: cluster jewels, relics and tinctures aren't
-  wired up -- looking one of those up returns "tipo_nao_mapeado", not a
-  guess. Divination cards, essences, fossils, oils and scarabs *are*
+- It does not cover every item class. Relics (Small/Medium/Large) and
+  Tinctures *are* covered as ordinary Unique-only catalog lookups (see
+  ``UNIQUE_ONLY_TYPES`` below) -- their real in-game "Item Class:"
+  strings ("Small Relics"/"Medium Relics"/"Large Relics", "Tinctures")
+  were confirmed live against poedb.tw item pages and a real GGG API
+  item payload while wiring this up, and poe.ninja's own docs
+  (https://poe.ninja/docs/api, fetched live) confirm a matching
+  ``UniqueRelic``/``UniqueTincture`` stash-item overview type for each.
+  Non-unique (Normal/Magic) tinctures and non-unique relics aren't
+  priced by poe.ninja at all -- same "tipo_nao_mapeado" outcome as a
+  Rare item, not a guess.
+
+  Omens and Tattoos *are* covered too, but through the exchange-fallback
+  path below rather than a direct item_class mapping: PoE1's own
+  clipboard text gives both of them "Item Class: Stackable Currency" --
+  the exact same class as plain currency and essences/fossils/oils
+  (confirmed live against several real Omen/Tattoo item pages on
+  poedb.tw; note this differs from Path of Exile 2, where Omens do get
+  their own distinct "Omen" item class -- confirmed this is a PoE1/PoE2
+  difference, not a lookup mistake, by checking both poedb.tw and
+  poe2db.tw/poe2wiki.net directly). poe.ninja prices both through its
+  "exchange" overview (types ``"Omen"``/``"Tattoo"``, confirmed via its
+  docs page), so they're added to ``_EXCHANGE_ITEM_CLASS_FALLBACKS``
+  alongside Essence/Fossil/Oil rather than given their own entry in
+  ``ITEM_CLASS_TO_TYPE``, which can't express an ambiguous item_class.
+
+  Cluster Jewels remain deliberately unmapped -- not an oversight.
+  They share the plain "Item Class: Jewels" with ordinary jewels (so
+  item_class alone can't flag one), but the real blocker is poe.ninja
+  itself: a live fetch of its real ClusterJewel stash-item overview
+  (``stash/current/item/overview?type=ClusterJewel``) shows every
+  line's ``"name"`` field holding the *notable's enchant text* (e.g.
+  "3% increased effect of Non-Curse Auras from your Skills") paired
+  with a ``"variant"`` like "6 passives" -- never the item's own
+  (randomized, rare-rarity) flavor name. This project's existing
+  ``_find_item_price`` matches purely by the item's own displayed name,
+  which structurally can never match a real cluster jewel under this
+  scheme -- wiring it up anyway would silently return "not found" for
+  every real cluster jewel looked up, which is worse than reporting it
+  honestly as unsupported. Supporting it for real would need the
+  parser to extract the enchanted notable text and passive count as
+  structured fields (which it doesn't do today), not just a new type
+  mapping here.
+
+  Divination cards, essences, fossils, oils and scarabs *are*
   covered (see ``_EXCHANGE_ITEM_CLASS_FALLBACKS`` and
   ``classify_source_and_type`` below), through poe.ninja's separate
   "exchange" overview endpoint -- which uses a different payload shape
@@ -96,12 +137,36 @@ ITEM_CLASS_TO_TYPE: dict[str, str] = {
     # flasks
     "life flasks": "UniqueFlask", "mana flasks": "UniqueFlask", "hybrid flasks": "UniqueFlask",
     "flasks": "UniqueFlask",
-    # jewels
-    "jewel": "UniqueJewel", "abyss jewel": "UniqueJewel",
+    # jewels -- the real in-game "Item Class:" line is plural ("Jewels",
+    # "Abyss Jewels"; confirmed against RePoE's item_classes.min.json
+    # "name" fields), not the singular form this dict used before fixing
+    # it here -- the singular keys never matched any real item_class and
+    # silently sent every jewel lookup to "tipo_nao_mapeado". Cluster
+    # Jewels share the plain "Jewels" class too (see module docstring for
+    # why they still can't be priced through this route even so), but
+    # they're essentially always Rare rarity, so the UNIQUE_ONLY_TYPES
+    # gate below already keeps them from matching UniqueJewel by accident.
+    "jewels": "UniqueJewel", "abyss jewels": "UniqueJewel",
     # gems -- not rarity-gated
     "active skill gems": "SkillGem", "support skill gems": "SkillGem",
+    # relics (Expedition) -- confirmed live (poedb.tw item pages, RePoE
+    # item_classes.min.json) that Small/Medium/Large Relic are three
+    # distinct item classes, all priced by poe.ninja under one
+    # UniqueRelic type. "Sanctified Relics" (a separate Sanctum-specific
+    # relic class RePoE also lists) is deliberately left out here -- it
+    # wasn't verified against a real poe.ninja overview, so it's left
+    # unmapped rather than guessed into the same bucket.
+    "small relics": "UniqueRelic", "medium relics": "UniqueRelic", "large relics": "UniqueRelic",
+    # tinctures -- own, unambiguous item class ("Tinctures", confirmed
+    # against a real GGG API item payload); only Unique-rarity tinctures
+    # are priced by poe.ninja (Normal/Magic tinctures aren't catalog-priced
+    # at all, same as Rares elsewhere in this dict).
+    "tinctures": "UniqueTincture",
 }
-UNIQUE_ONLY_TYPES = {"UniqueWeapon", "UniqueArmour", "UniqueAccessory", "UniqueFlask", "UniqueJewel"}
+UNIQUE_ONLY_TYPES = {
+    "UniqueWeapon", "UniqueArmour", "UniqueAccessory", "UniqueFlask", "UniqueJewel",
+    "UniqueRelic", "UniqueTincture",
+}
 
 _CURRENCY_ITEM_CLASSES = {"currency", "stackable currency"}
 _FRAGMENT_ITEM_CLASSES = {"map fragments"}
@@ -112,11 +177,11 @@ _DIVINATION_CARD_RARITY = "divination card"
 # Keyed by the *in-game* item_class that this module already routes
 # elsewhere (plain currency / map fragments) -- these are only tried as a
 # fallback when the primary lookup for that item_class comes back
-# "not found", since essences/fossils/oils/scarabs share that exact
-# item_class with ordinary currency/fragments and can't be told apart from
-# item_class alone.
+# "not found", since essences/fossils/oils/scarabs/omens/tattoos share
+# that exact item_class with ordinary currency/fragments and can't be
+# told apart from item_class alone.
 _EXCHANGE_ITEM_CLASS_FALLBACKS: dict[str, list[str]] = {
-    "stackable currency": ["Essence", "Fossil", "Oil"],
+    "stackable currency": ["Essence", "Fossil", "Oil", "Omen", "Tattoo"],
     "map fragments": ["Scarab"],
 }
 
