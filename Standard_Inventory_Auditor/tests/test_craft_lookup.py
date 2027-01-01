@@ -186,6 +186,7 @@ class SuggestCraftsTests(unittest.TestCase):
             self.assertIn("BeltFlaskLifeRecoveryRate1", prefix_ids)
             self.assertIn("IncreasedLife1", suffix_ids)
             self.assertNotIn("AdditionalPhysicalDamageReduction1", suffix_ids)
+            conn.close()
 
     def test_ambiguous_base_unions_tags_and_flags_it(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -195,6 +196,7 @@ class SuggestCraftsTests(unittest.TestCase):
             self.assertEqual(result["status"], "ok")
             self.assertTrue(result["ambiguous"])
             self.assertEqual(result["candidate_count"], 2)
+            conn.close()
 
     def test_second_lookup_hits_cache_not_a_second_fetch(self):
         with tempfile.TemporaryDirectory() as tmp:
