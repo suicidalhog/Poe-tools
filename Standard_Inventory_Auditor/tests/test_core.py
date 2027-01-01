@@ -147,6 +147,56 @@ class ParseItemTextTests(unittest.TestCase):
         parsed = parse_item_text("some garbled OCR output\nItem Level: 12\nwith no recognizable fields")
         self.assertEqual(parsed["item_level"], 12)
 
+    def test_quality_is_captured(self):
+        parsed = parse_item_text(
+            "Rarity: Rare\nDoom Cry\nSamite Gloves\n--------\nItem Class: Gloves\n--------\nQuality: +20% (augmented)"
+        )
+        self.assertEqual(parsed["quality"], 20)
+
+    def test_quality_without_augmented_suffix(self):
+        parsed = parse_item_text("Rarity: Gem\nAnomalous Berserk\n--------\nQuality: +21%")
+        self.assertEqual(parsed["quality"], 21)
+
+    def test_split_quality_variant_is_captured(self):
+        # Certain rings/amulets show quality split across named buckets
+        # (e.g. "Quality (Attack Modifiers): +20% (augmented)") instead of
+        # a single plain "Quality:" line -- real clipboard text, not a
+        # guess (verified on a live forum post while adding this).
+        parsed = parse_item_text(
+            "Rarity: Rare\nCorruption Band\nManifold Ring\n--------\n"
+            "Quality (Attack Modifiers): +20% (augmented)\n--------\nItem Level: 85"
+        )
+        self.assertEqual(parsed["quality"], 20)
+        # And the split-quality line must not be mistaken for the base-type
+        # line when a real base line is present right before it.
+        self.assertEqual(parsed["base_name"], "Manifold Ring")
+
+    def test_quality_absent_is_none_not_zero(self):
+        parsed = parse_item_text("Rarity: Currency\nChaos Orb\n--------\nStack Size: 4/10")
+        self.assertIsNone(parsed["quality"])
+
+    def test_quality_missing_even_without_rarity_line(self):
+        parsed = parse_item_text("some garbled OCR output\nQuality: +15%\nwith no recognizable fields")
+        self.assertEqual(parsed["quality"], 15)
+
+    def test_split_quality_line_is_never_mistaken_for_a_missing_base_line(self):
+        # When there's no separate base-type line at all (base-less layout,
+        # same case _is_metadata_line already handles for "Quality:"), a
+        # split-quality line must be recognised as metadata too, not
+        # swallowed as the base name.
+        parsed = parse_item_text(
+            "Rarity: Unique\nSome Unique Ring\n--------\n"
+            "Quality (Attack Modifiers): +20% (augmented)\n--------\nItem Class: Rings"
+        )
+        self.assertEqual(parsed["base_name"], "Rings")
+
+    def test_negative_quality_is_kept_as_is(self):
+        # Never assumed impossible -- corruption can push some items'
+        # quality negative; this project doesn't guess at the mechanic,
+        # it just reports what the text says.
+        parsed = parse_item_text("Rarity: Rare\nTest Item\nTest Base\n--------\nQuality: -5% (augmented)")
+        self.assertEqual(parsed["quality"], -5)
+
 
 class ClassifyItemTests(unittest.TestCase):
     def test_currency_by_item_class(self):
@@ -423,6 +473,7 @@ class TextIngestTests(unittest.TestCase):
             self.assertIn("item_level", exported)
             self.assertIn("category", exported)
             self.assertIn("price_status", exported)
+            self.assertIn("quality", exported)
             conn.close()
 
     def test_item_class_and_category_are_stored_on_ingest(self):
@@ -461,6 +512,30 @@ class TextIngestTests(unittest.TestCase):
             result = ingest_text_file(conn, source)
             row = conn.execute("SELECT item_level FROM records WHERE id=?", (result["id"],)).fetchone()
             self.assertIsNone(row["item_level"])
+            conn.close()
+
+    def test_quality_is_stored_on_ingest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "item.txt"
+            source.write_text(
+                "Rarity: Rare\nTest Item\nTwo-Stone Ring\n--------\nQuality: +23% (augmented)", encoding="utf-8",
+            )
+            conn = connect_database(root / "db.sqlite3")
+            result = ingest_text_file(conn, source)
+            row = conn.execute("SELECT quality FROM records WHERE id=?", (result["id"],)).fetchone()
+            self.assertEqual(row["quality"], 23)
+            conn.close()
+
+    def test_quality_absent_is_stored_as_null(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "item.txt"
+            source.write_text("Rarity: Currency\nChaos Orb", encoding="utf-8")
+            conn = connect_database(root / "db.sqlite3")
+            result = ingest_text_file(conn, source)
+            row = conn.execute("SELECT quality FROM records WHERE id=?", (result["id"],)).fetchone()
+            self.assertIsNone(row["quality"])
             conn.close()
 
     def test_category_reflects_known_unique_match(self):

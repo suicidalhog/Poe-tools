@@ -34,9 +34,27 @@ while building this), not assumed from memory:
   or randomly-generated flavour name); for everything else the full
   display text is ``typeLine`` (already includes any rolled Magic
   prefix/suffix wording, e.g. "Heavy Belt of the Fox").
+- Quality is a ``properties`` entry, not a top-level field -- confirmed
+  against multiple real API/trade-API item payloads quoted by
+  independent third-party API clients/tools while building this (the
+  official reference page itself doesn't give a worked example): a
+  property named exactly ``"Quality"`` with ``values`` shaped like
+  ``[["+20%", 1]]`` (the percentage, as a signed string, in the first
+  element of the first value pair). A split-quality item (e.g. "Quality
+  (Attack Modifiers)") uses the same shape under a longer name, so
+  :func:`extract_quality_percent` matches any property name starting
+  with "Quality", not just the exact string, mirroring
+  ``core.parse_item_text``'s own split-quality handling. Rather than
+  threading this through as a separate structured field the way
+  ``identified``/``corrupted``/``stack_size`` are, it's synthesized as a
+  "Quality: +20% (augmented)" text line and left to the same
+  ``core.parse_item_text`` regex that already reads quality off
+  real clipboard text -- one parsing path for both sources, same as
+  ``item_level`` already works.
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 from typing import Callable
 
@@ -85,6 +103,32 @@ def _mod_texts(value) -> list[str]:
     return texts
 
 
+def extract_quality_percent(item: dict) -> int | None:
+    """Read an item's quality percentage off its ``properties`` array.
+
+    Returns ``None`` (never ``0``) when there's no recognisable Quality
+    property at all -- an item with no quality isn't the same as an item
+    verified to have exactly 0% quality, and this never guesses the
+    difference.
+    """
+    for prop in item.get("properties") or []:
+        if not isinstance(prop, dict):
+            continue
+        name = prop.get("name")
+        if not isinstance(name, str) or not name.lower().startswith("quality"):
+            continue
+        values = prop.get("values")
+        if not isinstance(values, list) or not values:
+            continue
+        first_value = values[0]
+        if not isinstance(first_value, (list, tuple)) or not first_value:
+            continue
+        match = re.search(r"([+-]?\d+)", str(first_value[0]))
+        if match:
+            return int(match.group(1))
+    return None
+
+
 def synthesize_item_text(item: dict, *, item_class_name: str | None, rarity: str | None) -> str:
     """Build PoE-clipboard-style text from a GGG API item JSON object.
 
@@ -114,6 +158,11 @@ def synthesize_item_text(item: dict, *, item_class_name: str | None, rarity: str
     ilvl = item.get("ilvl")
     if isinstance(ilvl, int):
         lines.append(f"Item Level: {ilvl}")
+
+    quality = extract_quality_percent(item)
+    if quality is not None:
+        sign = "+" if quality >= 0 else ""
+        lines.append(f"Quality: {sign}{quality}% (augmented)")
 
     if item.get("identified") is False:
         lines.append("Unidentified")

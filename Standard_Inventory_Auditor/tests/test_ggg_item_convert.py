@@ -60,6 +60,36 @@ class ModTextsTests(unittest.TestCase):
         self.assertEqual(conv._mod_texts("not a list"), [])
 
 
+class ExtractQualityPercentTests(unittest.TestCase):
+    def test_finds_plain_quality_property(self):
+        item = {"properties": [{"name": "Quality", "values": [["+20%", 1]], "displayMode": 0}]}
+        self.assertEqual(conv.extract_quality_percent(item), 20)
+
+    def test_finds_split_quality_property(self):
+        # Some rings/amulets split quality across named buckets (e.g.
+        # "Quality (Attack Modifiers)") -- same shape, longer name.
+        item = {"properties": [{"name": "Quality (Attack Modifiers)", "values": [["+20%", 1]]}]}
+        self.assertEqual(conv.extract_quality_percent(item), 20)
+
+    def test_negative_quality_is_kept_as_is(self):
+        item = {"properties": [{"name": "Quality", "values": [["-5%", 1]]}]}
+        self.assertEqual(conv.extract_quality_percent(item), -5)
+
+    def test_no_quality_property_is_none_not_zero(self):
+        item = {"properties": [{"name": "Armour", "values": [["120", 0]]}]}
+        self.assertIsNone(conv.extract_quality_percent(item))
+
+    def test_missing_properties_is_none(self):
+        self.assertIsNone(conv.extract_quality_percent({}))
+
+    def test_malformed_properties_entries_are_skipped_not_fatal(self):
+        item = {"properties": [
+            "not a dict", {"name": "Quality"}, {"name": "Quality", "values": []},
+            {"name": "Quality", "values": [[]]}, {"name": "Quality", "values": [["+18%", 1]]},
+        ]}
+        self.assertEqual(conv.extract_quality_percent(item), 18)
+
+
 class SynthesizeItemTextTests(unittest.TestCase):
     def test_unique_gets_two_line_title_and_base(self):
         text = conv.synthesize_item_text(
@@ -107,6 +137,26 @@ class SynthesizeItemTextTests(unittest.TestCase):
             item_class_name="Stackable Currency", rarity="Currency",
         )
         self.assertIn("Corrupted", text.splitlines())
+
+    def test_quality_property_is_synthesized_as_a_text_line(self):
+        text = conv.synthesize_item_text(
+            {
+                "name": "", "typeLine": "Samite Gloves", "baseType": "Samite Gloves",
+                "properties": [{"name": "Quality", "values": [["+20%", 1]]}],
+            },
+            item_class_name="Gloves", rarity="Rare",
+        )
+        self.assertIn("Quality: +20% (augmented)", text.splitlines())
+        # And it must parse back out correctly through the shared parser,
+        # the same one real clipboard-text imports go through.
+        self.assertEqual(core.parse_item_text(text)["quality"], 20)
+
+    def test_no_quality_property_means_no_quality_line(self):
+        text = conv.synthesize_item_text(
+            {"name": "", "typeLine": "Samite Gloves", "baseType": "Samite Gloves"},
+            item_class_name="Gloves", rarity="Rare",
+        )
+        self.assertFalse(any(line.lower().startswith("quality") for line in text.splitlines()))
 
 
 class ConvertItemTests(unittest.TestCase):

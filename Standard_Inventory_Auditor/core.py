@@ -47,6 +47,13 @@ the full rationale and the backlog this maps to):
   future legacy-mod comparison phase. Nothing in this revision ever sets
   it to anything but the default ``"not_evaluated"`` — there is still no
   historical mod database, and none should be fabricated.
+- ``parse_item_text`` now also extracts an item's quality percentage
+  (the "Quality: +20% (augmented)" line, or the split-quality variant
+  "Quality (Attack Modifiers): +20% (augmented)") into a new ``quality``
+  column, independently of rarity/layout, the same way ``item_level``
+  already is. This is what unblocks ``vendor_recipes.py``'s
+  quality-currency recipe (previously a documented, deliberate gap —
+  see that module's docstring for exactly what it does with it).
 """
 from __future__ import annotations
 
@@ -84,6 +91,7 @@ _NEW_COLUMNS: dict[str, str] = {
     "stack_size": "INTEGER",
     "league": "TEXT",
     "ggg_item_id": "TEXT",
+    "quality": "INTEGER",
 }
 
 # Rarities whose clipboard text does not have a distinct "base type" line
@@ -187,6 +195,23 @@ def parse_item_text(text: str) -> dict[str, str | int | None]:
                 item_level = int(match.group())
             break
 
+    # "Quality: +20% (augmented)" (or, for an item with split quality such
+    # as certain rings/amulets, "Quality (Attack Modifiers): +20%
+    # (augmented)" -- verified against real pasted item text while adding
+    # this) is likewise its own metadata line independent of rarity/layout.
+    # Used by vendor_recipes.py's quality-currency recipe (gems, flasks,
+    # weapons, armour with enough quality vendor for a matching currency
+    # item). A negative sign is kept as-is rather than assumed impossible --
+    # this project doesn't guess at game mechanics it hasn't verified, and
+    # corruption can push quality in either direction on some items.
+    quality = None
+    for line in lines:
+        if line.lower().startswith("quality"):
+            match = re.search(r"([+-]?\d+)\s*%", line)
+            if match:
+                quality = int(match.group(1))
+            break
+
     rarity = None
     item_class = None
     rarity_index = None
@@ -201,15 +226,17 @@ def parse_item_text(text: str) -> dict[str, str | int | None]:
     if rarity is None or rarity_index is None:
         return {
             "rarity": None, "item_name": None, "base_name": None,
-            "item_class": item_class, "item_level": item_level,
+            "item_class": item_class, "item_level": item_level, "quality": quality,
         }
 
     rarity_lower = rarity.lower()
 
     def _is_metadata_line(candidate: str) -> bool:
+        # "quality" (not "quality:") so the split-quality variant
+        # ("Quality (Attack Modifiers): ...") is recognised too.
         return candidate.lower().startswith((
             "item level:", "item class:", "requirements:", "sockets:",
-            "quality:", "radius:", "limited to:", "unidentified",
+            "quality", "radius:", "limited to:", "unidentified",
         ))
 
     title = None
@@ -238,7 +265,7 @@ def parse_item_text(text: str) -> dict[str, str | int | None]:
 
     return {
         "rarity": rarity, "item_name": title, "base_name": base,
-        "item_class": item_class, "item_level": item_level,
+        "item_class": item_class, "item_level": item_level, "quality": quality,
     }
 
 
@@ -630,8 +657,8 @@ def _insert_record(
             rarity, item_name, base_name, item_text, ocr_status,
             source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
             ocr_confidence, known_unique_match, legacy_status, item_class, category,
-            item_level, identified, corrupted, stack_size, league, ggg_item_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_evaluated', ?, ?, ?, ?, ?, ?, ?, ?)
+            item_level, identified, corrupted, stack_size, league, ggg_item_id, quality
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_evaluated', ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         datetime.now(timezone.utc).isoformat(timespec="seconds"),
         kind, resolved, path.name, digest,
@@ -643,7 +670,7 @@ def _insert_record(
         parsed["item_level"],
         None if identified is None else int(identified),
         None if corrupted is None else int(corrupted),
-        stack_size, league, ggg_item_id,
+        stack_size, league, ggg_item_id, parsed["quality"],
     ))
     conn.commit()
     new_id = int(cursor.lastrowid)
@@ -805,7 +832,7 @@ def export_csv(conn: sqlite3.Connection, destination: str | Path) -> int:
                source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
                known_unique_match, legacy_status, price_chaos, price_divine,
                price_status, price_checked_at,
-               identified, corrupted, stack_size, league, ggg_item_id, item_text
+               identified, corrupted, stack_size, league, ggg_item_id, quality, item_text
         FROM records ORDER BY id
     """).fetchall()
     columns = list(rows[0].keys()) if rows else [
