@@ -25,20 +25,26 @@ class IconTaggingWindow(tk.Toplevel):
         super().__init__(master)
         self.conn = conn
         self.title("Reconhecimento visual de ícones (catálogo próprio)")
-        self.geometry("760x560")
+        self.geometry("780x640")
         self.current_record_id: int | None = None
         self._current_photo = None  # keep a reference so Tk doesn't garbage-collect it
+        self._panel_preview_photo = None
+        self.detected_bounds: tuple[int, int, int, int] | None = None
         self._build()
         self._load_image_records()
 
     def _build(self):
         info = (
-            "Selecione uma screenshot já importada (recortada rente à grade do stash, "
-            "sem o resto da janela do jogo), escolha o layout e detecte os ícones. "
-            "Só os ícones que você mesmo rotular abaixo entram no catálogo -- nada é "
-            "baixado ou adivinhado."
+            "Selecione uma screenshot já importada, escolha o layout e detecte os "
+            "ícones. Se a screenshot for a janela inteira (não recortada rente à "
+            "grade do stash), use \"Detectar painel automaticamente\" primeiro -- é "
+            "uma sugestão de recorte calculada a partir dos próprios pixels da "
+            "imagem (procurando o padrão repetido das linhas da grade), nunca um "
+            "palpite; confira a prévia antes de usar, e recorte manualmente a "
+            "screenshot se a detecção não for confiável. Só os ícones que você "
+            "mesmo rotular abaixo entram no catálogo -- nada é baixado ou adivinhado."
         )
-        ttk.Label(self, text=info, wraplength=720, justify="left", padding=8).pack(fill="x")
+        ttk.Label(self, text=info, wraplength=740, justify="left", padding=8).pack(fill="x")
 
         top = ttk.Frame(self, padding=(8, 0))
         top.pack(fill="x")
@@ -55,12 +61,30 @@ class IconTaggingWindow(tk.Toplevel):
             values=list(GRID_PRESET_LABELS.keys()), width=16,
         )
         preset_combo.pack(side="left", padx=6)
-        preset_combo.bind("<<ComboboxSelected>>", lambda _e: self._update_custom_visibility())
+        preset_combo.bind("<<ComboboxSelected>>", lambda _e: self._on_layout_changed())
 
         self.rows_var = tk.IntVar(value=12)
         self.cols_var = tk.IntVar(value=12)
         self.rows_spin = ttk.Spinbox(top, from_=1, to=64, textvariable=self.rows_var, width=4)
         self.cols_spin = ttk.Spinbox(top, from_=1, to=64, textvariable=self.cols_var, width=4)
+
+        panel_row = ttk.Frame(self, padding=(8, 4))
+        panel_row.pack(fill="x")
+        ttk.Button(
+            panel_row, text="Detectar painel automaticamente", command=self.auto_detect_panel,
+        ).pack(side="left")
+        ttk.Button(
+            panel_row, text="Usar a imagem inteira (sem detecção)", command=self.clear_detected_panel,
+        ).pack(side="left", padx=(6, 0))
+        self.panel_preview_label = ttk.Label(panel_row, text="")
+        self.panel_preview_label.pack(side="left", padx=(12, 0))
+
+        self.detection_status_var = tk.StringVar(
+            value="Nenhum recorte automático aplicado -- a screenshot inteira será tratada como a grade."
+        )
+        ttk.Label(
+            self, textvariable=self.detection_status_var, padding=(8, 0), wraplength=740, justify="left",
+        ).pack(fill="x")
 
         ttk.Button(self, text="Detectar ícones nesta screenshot", command=self.detect).pack(pady=6)
 
@@ -117,6 +141,14 @@ class IconTaggingWindow(tk.Toplevel):
             self.rows_spin.pack_forget()
             self.cols_spin.pack_forget()
 
+    def _on_layout_changed(self):
+        self._update_custom_visibility()
+        # A previously detected crop was computed for the old rows/cols
+        # (the cell-size estimate depends on how many cells the panel is
+        # assumed to contain) -- keeping it around after the layout
+        # changes would silently apply a stale, possibly wrong, region.
+        self.clear_detected_panel()
+
     def _grid_dimensions(self) -> tuple[int, int]:
         preset = GRID_PRESET_LABELS[self.preset_var.get()]
         if preset is not None:
@@ -142,7 +174,64 @@ class IconTaggingWindow(tk.Toplevel):
         if index < 0 or index >= len(self._image_records):
             return
         self.current_record_id = int(self._image_records[index]["id"])
+        # A detected crop belongs to the previously selected screenshot;
+        # carrying it over to a different image would apply the wrong
+        # region without any warning.
+        self.clear_detected_panel()
         self._refresh_unmatched()
+
+    def auto_detect_panel(self):
+        if self.current_record_id is None:
+            messagebox.showwarning("Nenhuma screenshot selecionada", "Importe e selecione uma screenshot primeiro.")
+            return
+        rows, cols = self._grid_dimensions()
+        path = self._current_record_path()
+        try:
+            from PIL import Image, ImageTk
+        except ImportError:
+            messagebox.showwarning(
+                "Sem Pillow", "A detecção de painel precisa do Pillow instalado (mesma dependência do OCR)."
+            )
+            return
+        try:
+            with Image.open(path) as image:
+                result = ir.detect_stash_panel_bounds(image, rows=rows, cols=cols)
+                if result["bounds"] is None:
+                    self.detected_bounds = None
+                    self.detection_status_var.set(
+                        "Não encontrei um padrão de grade regular nesta imagem -- "
+                        "provavelmente ela já está recortada de um jeito que a "
+                        "detecção não reconhece, ou não é uma screenshot do stash. "
+                        "Recorte manualmente antes de importar, se necessário."
+                    )
+                    self.panel_preview_label.configure(image="", text="(sem detecção)")
+                    return
+                self.detected_bounds = tuple(result["bounds"])
+                crop = image.crop(self.detected_bounds).copy()
+            crop.thumbnail((160, 160))
+            self._panel_preview_photo = ImageTk.PhotoImage(crop)
+            self.panel_preview_label.configure(image=self._panel_preview_photo, text="")
+            confidence_note = (
+                "confiança razoável" if result["confident"]
+                else "baixa confiança -- confira a prévia ao lado antes de prosseguir"
+            )
+            self.detection_status_var.set(
+                f"Painel detectado em {self.detected_bounds} ({confidence_note}). "
+                "Revise a prévia; se o recorte estiver errado, use \"Usar a imagem "
+                "inteira\" e recorte a screenshot manualmente antes de importar."
+            )
+        except Exception as exc:
+            messagebox.showerror("Falha ao detectar painel", str(exc))
+
+    def clear_detected_panel(self):
+        self.detected_bounds = None
+        self._panel_preview_photo = None
+        if hasattr(self, "panel_preview_label"):
+            self.panel_preview_label.configure(image="", text="")
+        if hasattr(self, "detection_status_var"):
+            self.detection_status_var.set(
+                "Nenhum recorte automático aplicado -- a screenshot inteira será tratada como a grade."
+            )
 
     def detect(self):
         if self.current_record_id is None:
@@ -154,7 +243,7 @@ class IconTaggingWindow(tk.Toplevel):
             index = ir.build_icon_catalog_index(self.conn)
             results = ir.detect_icons_in_image(
                 self.conn, record_id=self.current_record_id, image_path=record["path"],
-                rows=rows, cols=cols, catalog_index=index,
+                rows=rows, cols=cols, catalog_index=index, bounds=self.detected_bounds,
             )
         except Exception as exc:
             messagebox.showerror("Falha ao detectar ícones", str(exc))
@@ -192,7 +281,10 @@ class IconTaggingWindow(tk.Toplevel):
             from PIL import ImageTk
 
             path = self._current_record_path()
-            crop = ir.crop_cell(path, rows=rows, cols=cols, grid_row=row["grid_row"], grid_col=row["grid_col"])
+            crop = ir.crop_cell(
+                path, rows=rows, cols=cols, grid_row=row["grid_row"], grid_col=row["grid_col"],
+                bounds=self.detected_bounds,
+            )
             display = crop.resize((128, 128))
             self._current_photo = ImageTk.PhotoImage(display)
             self.preview_label.configure(image=self._current_photo, text="")
@@ -227,6 +319,7 @@ class IconTaggingWindow(tk.Toplevel):
         results = ir.detect_icons_in_image(
             self.conn, record_id=self.current_record_id,
             image_path=self._current_record_path(), rows=rows, cols=cols, catalog_index=index,
+            bounds=self.detected_bounds,
         )
         matched = sum(1 for r in results if r["matched_catalog_id"] is not None)
         self.summary_var.set(f"{matched} de {len(results)} ícones já reconhecidos pelo catálogo.")

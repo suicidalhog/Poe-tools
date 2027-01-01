@@ -1,3 +1,4 @@
+import random
 import tempfile
 import unittest
 from pathlib import Path
@@ -153,6 +154,205 @@ class CatalogAndDetectionTests(unittest.TestCase):
             conn = connect_database(Path(tmp) / "db.sqlite3")
             ir.ensure_icon_tables(conn)
             ir.ensure_icon_tables(conn)  # must not raise
+            conn.close()
+
+    def test_split_grid_honours_explicit_bounds_on_a_larger_image(self):
+        # bounds lets split_grid treat only a sub-region of a bigger image
+        # as the grid -- the other behaviour detect_stash_panel_bounds
+        # exists to locate automatically, but also usable with a manual
+        # selection.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tab.png"
+            _make_grid_image(path, rows=2, cols=2, patterns={(0, 0): 5})
+            with Image.open(path) as grid_only:
+                reference_cells = ir.split_grid(grid_only, rows=2, cols=2)
+
+            canvas = Image.new("RGB", (2 * CELL + 40, 2 * CELL + 40), color=(0, 0, 0))
+            with Image.open(path) as grid_image:
+                canvas.paste(grid_image, (20, 20))
+            bounded_cells = ir.split_grid(canvas, rows=2, cols=2, bounds=(20, 20, 20 + 2 * CELL, 20 + 2 * CELL))
+
+            ref_by_pos = {(c.grid_row, c.grid_col): c.phash for c in reference_cells}
+            bounded_by_pos = {(c.grid_row, c.grid_col): c.phash for c in bounded_cells}
+            self.assertEqual(ref_by_pos, bounded_by_pos)
+
+    def test_crop_cell_honours_explicit_bounds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tab.png"
+            _make_grid_image(path, rows=2, cols=2, patterns={})
+            canvas = Image.new("RGB", (2 * CELL + 40, 2 * CELL + 40), color=(0, 0, 0))
+            with Image.open(path) as grid_image:
+                canvas.paste(grid_image, (20, 20))
+            canvas_path = Path(tmp) / "canvas.png"
+            canvas.save(canvas_path)
+            crop = ir.crop_cell(
+                canvas_path, rows=2, cols=2, grid_row=0, grid_col=0,
+                inset_ratio=0.0, bounds=(20, 20, 20 + 2 * CELL, 20 + 2 * CELL),
+            )
+            self.assertEqual(crop.size, (CELL, CELL))
+
+
+def _make_panel_screenshot(path, *, canvas_size, panel_left, panel_top, rows, cols, cell_size, line_width=2):
+    """Build a synthetic "full screenshot": a noisy, non-periodic background
+    (standing in for the game world/other UI chrome) with an embedded
+    panel at a known position, ruled into ``rows`` x ``cols`` cells by
+    thin gridlines over a darker fill -- the one structural property
+    ``detect_stash_panel_bounds`` actually relies on (a periodic grid of
+    borders), without using any real game assets.
+    """
+    width, height = canvas_size
+    image = Image.new("RGB", (width, height), color=(40, 90, 60))
+    draw = ImageDraw.Draw(image)
+    rng = random.Random(1234)
+    for _ in range(400):
+        x, y = rng.randrange(width), rng.randrange(height)
+        draw.point((x, y), fill=(rng.randrange(256), rng.randrange(256), rng.randrange(256)))
+
+    panel_w, panel_h = cols * cell_size, rows * cell_size
+    draw.rectangle(
+        [panel_left, panel_top, panel_left + panel_w - 1, panel_top + panel_h - 1], fill=(25, 22, 18),
+    )
+    for r in range(rows + 1):
+        y = panel_top + r * cell_size
+        draw.line([(panel_left, y), (panel_left + panel_w - 1, y)], fill=(200, 200, 190), width=line_width)
+    for c in range(cols + 1):
+        x = panel_left + c * cell_size
+        draw.line([(x, panel_top), (x, panel_top + panel_h - 1)], fill=(200, 200, 190), width=line_width)
+    image.save(path)
+
+
+@unittest.skipUnless(HAS_PIL, "Pillow not available")
+class EstimateGridPeriodTests(unittest.TestCase):
+    def test_recovers_known_period_from_a_clean_comb_profile(self):
+        period = 12
+        profile = [10.0 if x % period == 0 else 0.0 for x in range(200)]
+        found_period, score = ir.estimate_grid_period(profile, min_period=3, max_period=40)
+        self.assertEqual(found_period, period)
+        self.assertGreater(score, 0.5)
+
+    def test_flat_profile_has_no_period(self):
+        found_period, score = ir.estimate_grid_period([5.0] * 100, min_period=3, max_period=40)
+        self.assertIsNone(found_period)
+        self.assertEqual(score, 0.0)
+
+    def test_random_noise_scores_far_lower_than_a_clean_comb(self):
+        rng = random.Random(42)
+        noise_profile = [rng.random() for _ in range(200)]
+        _, noise_score = ir.estimate_grid_period(noise_profile, min_period=3, max_period=40)
+        comb_profile = [10.0 if x % 12 == 0 else 0.0 for x in range(200)]
+        _, comb_score = ir.estimate_grid_period(comb_profile, min_period=3, max_period=40)
+        self.assertLess(noise_score, comb_score)
+        self.assertLess(noise_score, ir._MIN_PERIOD_SCORE)
+
+    def test_empty_profile_is_handled_without_raising(self):
+        found_period, score = ir.estimate_grid_period([], min_period=3, max_period=40)
+        self.assertIsNone(found_period)
+        self.assertEqual(score, 0.0)
+
+
+@unittest.skipUnless(HAS_PIL, "Pillow not available")
+class EstimateGridOffsetTests(unittest.TestCase):
+    def test_recovers_known_offset(self):
+        period, offset, count, n = 10, 4, 15, 200
+        profile = [0.0] * n
+        for k in range(count + 1):
+            pos = offset + k * period
+            if pos < n:
+                profile[pos] = 1.0
+        found_offset, score = ir.estimate_grid_offset(profile, period=period, count=count)
+        self.assertEqual(found_offset, offset)
+        self.assertAlmostEqual(score, 1.0)
+
+    def test_zero_period_is_handled_without_raising(self):
+        found_offset, score = ir.estimate_grid_offset([1.0, 2.0, 3.0], period=0, count=3)
+        self.assertEqual(found_offset, 0)
+        self.assertEqual(score, 0.0)
+
+
+@unittest.skipUnless(HAS_PIL, "Pillow not available")
+class DetectStashPanelBoundsTests(unittest.TestCase):
+    def test_detects_panel_bounds_in_a_larger_screenshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "screenshot.png"
+            rows, cols, cell = 12, 12, 30
+            left, top = 100, 60
+            _make_panel_screenshot(
+                path, canvas_size=(960, 540), panel_left=left, panel_top=top,
+                rows=rows, cols=cols, cell_size=cell,
+            )
+            with Image.open(path) as image:
+                result = ir.detect_stash_panel_bounds(image, rows=rows, cols=cols)
+
+            self.assertTrue(result["confident"], result)
+            b_left, b_top, b_right, b_bottom = result["bounds"]
+            self.assertLess(abs(b_left - left), 8)
+            self.assertLess(abs(b_top - top), 8)
+            self.assertLess(abs(b_right - (left + cols * cell)), 8)
+            self.assertLess(abs(b_bottom - (top + rows * cell)), 8)
+
+    def test_quad_tab_layout_is_also_detected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "screenshot.png"
+            rows, cols, cell = 24, 24, 16
+            left, top = 50, 40
+            _make_panel_screenshot(
+                path, canvas_size=(960, 540), panel_left=left, panel_top=top,
+                rows=rows, cols=cols, cell_size=cell, line_width=1,
+            )
+            with Image.open(path) as image:
+                result = ir.detect_stash_panel_bounds(image, rows=rows, cols=cols)
+
+            self.assertTrue(result["confident"], result)
+            b_left, b_top, b_right, b_bottom = result["bounds"]
+            self.assertLess(abs(b_left - left), 10)
+            self.assertLess(abs(b_top - top), 10)
+            self.assertLess(abs(b_right - (left + cols * cell)), 10)
+            self.assertLess(abs(b_bottom - (top + rows * cell)), 10)
+
+    def test_unstructured_screenshot_is_reported_as_not_confident(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "screenshot.png"
+            rng = random.Random(7)
+            image = Image.new("RGB", (640, 480), color=(30, 30, 30))
+            draw = ImageDraw.Draw(image)
+            for _ in range(2000):
+                x, y = rng.randrange(640), rng.randrange(480)
+                draw.point((x, y), fill=(rng.randrange(256), rng.randrange(256), rng.randrange(256)))
+            image.save(path)
+
+            with Image.open(path) as loaded:
+                result = ir.detect_stash_panel_bounds(loaded, rows=12, cols=12)
+            self.assertFalse(result["confident"])
+
+    def test_detected_bounds_can_be_fed_straight_into_detect_icons_in_image(self):
+        # The whole point of auto-detection is to skip the manual-crop
+        # step -- confirm the result plugs directly into the existing
+        # detection entry point via ``bounds=``.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            conn = connect_database(root / "db.sqlite3")
+            path = root / "screenshot.png"
+            rows, cols, cell = 2, 2, 60
+            left, top = 70, 50
+            _make_panel_screenshot(
+                path, canvas_size=(400, 300), panel_left=left, panel_top=top,
+                rows=rows, cols=cols, cell_size=cell,
+            )
+            cursor = conn.execute(
+                "INSERT INTO records (imported_at, kind, path, filename, sha256) VALUES (datetime('now'), 'image', ?, ?, ?)",
+                (str(path), path.name, "decafbad"),
+            )
+            conn.commit()
+            record_id = cursor.lastrowid
+
+            with Image.open(path) as image:
+                result = ir.detect_stash_panel_bounds(image, rows=rows, cols=cols)
+            self.assertTrue(result["confident"], result)
+
+            results = ir.detect_icons_in_image(
+                conn, record_id=record_id, image_path=path, rows=rows, cols=cols, bounds=result["bounds"],
+            )
+            self.assertEqual(len(results), rows * cols)
             conn.close()
 
 
