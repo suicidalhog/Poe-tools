@@ -10,6 +10,7 @@ from core import (
     PerceptualHashIndex,
     build_phash_index,
     classify_item,
+    clear_ocr_region,
     connect_database,
     delete_record,
     export_csv,
@@ -20,7 +21,11 @@ from core import (
     ingest_paths,
     ingest_text_file,
     load_known_uniques,
+    load_ocr_region,
+    ocr_region_to_box,
     parse_item_text,
+    preview_ocr,
+    save_ocr_region,
     sha256_file,
 )
 
@@ -64,6 +69,37 @@ def _make_text_png(path: Path, *lines: str):
     draw = ImageDraw.Draw(image)
     for i, line in enumerate(lines):
         draw.text((10, 10 + i * 50), line, fill=(0, 0, 0), font=font)
+    image.save(path)
+
+
+def _ocr_test_font(size: int = 28):
+    from PIL import ImageFont
+
+    for candidate in (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ):
+        if Path(candidate).exists():
+            return ImageFont.truetype(candidate, size)
+    return ImageFont.load_default()
+
+
+def _make_two_region_png(path: Path, *, size, inside_text: str, inside_xy, outside_text: str, outside_xy):
+    """An image with ``inside_text`` drawn at ``inside_xy`` and
+    ``outside_text`` drawn at ``outside_xy`` -- simulates a screenshot
+    where a tooltip (``inside_text``) sits in one part of the image and
+    something else Tesseract would also try to read (``outside_text``,
+    standing in for whatever a whole-tab screenshot shows elsewhere) sits
+    in another, so a test can assert that cropping to a region excludes
+    one but not the other.
+    """
+    from PIL import ImageDraw
+
+    font = _ocr_test_font()
+    image = Image.new("RGB", size, color=(255, 255, 255))
+    draw = ImageDraw.Draw(image)
+    draw.text(inside_xy, inside_text, fill=(0, 0, 0), font=font)
+    draw.text(outside_xy, outside_text, fill=(0, 0, 0), font=font)
     image.save(path)
 
 
@@ -796,6 +832,115 @@ class ImageIngestTests(unittest.TestCase):
                 result = ingest_image(conn, a, use_ocr=True)
             self.assertEqual(result["ocr_status"], "ok")
             self.assertIn(result["ocr_confidence"], ("high", "medium", "low"))
+            conn.close()
+
+    def test_ocr_region_to_box_converts_fractions_to_pixels(self):
+        box = ocr_region_to_box((0.25, 0.5, 0.75, 1.0), width=400, height=200)
+        self.assertEqual(box, (100, 100, 300, 200))
+
+    @unittest.skipUnless(HAS_OCR, "pytesseract/Tesseract not available")
+    def test_ocr_region_excludes_text_outside_the_cropped_area(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = root / "a.png"
+            _make_two_region_png(
+                a, size=(600, 250),
+                inside_text="Headhunter", inside_xy=(320, 170),
+                outside_text="Rarity: Unique", outside_xy=(10, 10),
+            )
+            conn = connect_database(root / "db.sqlite3")
+
+            whole_image = ingest_image(conn, a, use_ocr=True)
+            whole_text = conn.execute(
+                "SELECT item_text FROM records WHERE id=?", (whole_image["id"],)
+            ).fetchone()["item_text"]
+            self.assertIn("Headhunter", whole_text)
+            self.assertIn("Unique", whole_text)
+
+            # A second, byte-identical file (not the same path) so this
+            # isn't short-circuited by _insert_record's own-path/sha256
+            # dedup and actually re-runs OCR. Region covers only the
+            # bottom-right quarter, where "Headhunter" was drawn --
+            # "Rarity: Unique" (top-left) must not survive the crop.
+            b = root / "b.png"
+            shutil.copy(a, b)
+            cropped = ingest_image(conn, b, use_ocr=True, ocr_region=(0.5, 0.6, 1.0, 1.0))
+            cropped_text = conn.execute(
+                "SELECT item_text FROM records WHERE id=?", (cropped["id"],)
+            ).fetchone()["item_text"]
+            self.assertIn("Headhunter", cropped_text)
+            self.assertNotIn("Unique", cropped_text)
+            conn.close()
+
+    @unittest.skipUnless(HAS_OCR, "pytesseract/Tesseract not available")
+    def test_ingest_paths_forwards_ocr_region_to_every_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tab = root / "Tab01"
+            tab.mkdir()
+            _make_two_region_png(
+                tab / "a.png", size=(600, 250),
+                inside_text="Headhunter", inside_xy=(320, 170),
+                outside_text="Rarity: Unique", outside_xy=(10, 10),
+            )
+            conn = connect_database(root / "db.sqlite3")
+            results = ingest_paths(conn, [tab], use_ocr=True, ocr_region=(0.5, 0.6, 1.0, 1.0))
+            text = conn.execute(
+                "SELECT item_text FROM records WHERE id=?", (results[0]["id"],)
+            ).fetchone()["item_text"]
+            self.assertIn("Headhunter", text)
+            self.assertNotIn("Unique", text)
+            conn.close()
+
+    @unittest.skipUnless(HAS_OCR, "pytesseract/Tesseract not available")
+    def test_preview_ocr_does_not_touch_the_database(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = root / "a.png"
+            _make_text_png(a, "Headhunter")
+            result = preview_ocr(a, region=None)
+            self.assertIn("Headhunter", result["text"])
+            self.assertEqual(result["status"], "ok")
+
+
+@unittest.skipUnless(HAS_PIL, "Pillow not installed")
+class OcrRegionConfigTests(unittest.TestCase):
+    def test_save_then_load_round_trips(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            self.assertIsNone(load_ocr_region(conn))
+            save_ocr_region(conn, left_frac=0.1, top_frac=0.2, right_frac=0.9, bottom_frac=0.8)
+            self.assertEqual(load_ocr_region(conn), (0.1, 0.2, 0.9, 0.8))
+            conn.close()
+
+    def test_saving_again_replaces_rather_than_duplicates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            save_ocr_region(conn, left_frac=0.1, top_frac=0.1, right_frac=0.5, bottom_frac=0.5)
+            save_ocr_region(conn, left_frac=0.2, top_frac=0.2, right_frac=0.6, bottom_frac=0.6)
+            self.assertEqual(load_ocr_region(conn), (0.2, 0.2, 0.6, 0.6))
+            count = conn.execute("SELECT COUNT(*) AS n FROM ocr_region_config").fetchone()["n"]
+            self.assertEqual(count, 1)
+            conn.close()
+
+    def test_clear_removes_the_saved_region(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            save_ocr_region(conn, left_frac=0.1, top_frac=0.1, right_frac=0.5, bottom_frac=0.5)
+            clear_ocr_region(conn)
+            self.assertIsNone(load_ocr_region(conn))
+            conn.close()
+
+    def test_invalid_region_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            with self.assertRaises(ValueError):
+                save_ocr_region(conn, left_frac=0.6, top_frac=0.1, right_frac=0.5, bottom_frac=0.9)
+            with self.assertRaises(ValueError):
+                save_ocr_region(conn, left_frac=0.1, top_frac=0.9, right_frac=0.5, bottom_frac=0.2)
+            with self.assertRaises(ValueError):
+                save_ocr_region(conn, left_frac=-0.1, top_frac=0.1, right_frac=0.5, bottom_frac=0.9)
+            self.assertIsNone(load_ocr_region(conn))
             conn.close()
 
 

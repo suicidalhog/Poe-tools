@@ -9,7 +9,7 @@ from tkinter import filedialog, messagebox, ttk
 from pathlib import Path
 
 from core import (
-    connect_database, default_database_path, export_csv, ingest_paths, load_known_uniques,
+    connect_database, default_database_path, export_csv, ingest_paths, load_known_uniques, load_ocr_region,
 )
 from icon_tagging_window import IconTaggingWindow
 from craft_suggestion_window import CraftSuggestionWindow
@@ -18,6 +18,7 @@ from ggg_sync_window import GggSyncWindow
 from vendor_recipes_window import VendorRecipesWindow
 from pob_import_window import PobImportWindow
 from duplicate_groups_window import DuplicateGroupsWindow
+from ocr_region_window import OcrRegionWindow
 import price_lookup
 
 CATEGORY_LABELS = {
@@ -70,6 +71,7 @@ class AuditorApp:
         ttk.Button(toolbar, text="Atualizar", command=self.refresh).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Catálogo de únicos (opcional)", command=self.pick_known_uniques).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Reconhecimento visual de ícones", command=self.open_icon_tagging).pack(side="left", padx=4)
+        ttk.Button(toolbar, text="Região de OCR", command=self.open_ocr_region).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Consultar preço (poe.ninja)", command=self.lookup_price_selected).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Sugestão de craft (RePoE)", command=self.open_craft_suggestion).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Conversor de moeda (poe.ninja)", command=self.open_currency_converter).pack(side="left", padx=4)
@@ -175,9 +177,10 @@ class AuditorApp:
             try:
                 worker_conn = connect_database(DB_PATH)
                 try:
+                    ocr_region = load_ocr_region(worker_conn) if use_ocr else None
                     results = ingest_paths(
                         worker_conn, paths, use_ocr=use_ocr, known_uniques=known_uniques,
-                        progress_callback=progress_callback,
+                        progress_callback=progress_callback, ocr_region=ocr_region,
                     )
                 finally:
                     worker_conn.close()
@@ -343,6 +346,16 @@ class AuditorApp:
             )
             return
         IconTaggingWindow(self.root, self.conn)
+
+    def open_ocr_region(self):
+        rows = self.conn.execute("SELECT 1 FROM records WHERE kind='image' LIMIT 1").fetchone()
+        if not rows:
+            messagebox.showinfo(
+                "Nenhuma screenshot importada",
+                "Importe ao menos uma screenshot antes de configurar a região de OCR.",
+            )
+            return
+        OcrRegionWindow(self.root, self.conn)
 
     def export(self):
         destination = filedialog.asksaveasfilename(

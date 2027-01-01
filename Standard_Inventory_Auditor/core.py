@@ -308,8 +308,37 @@ def _reconstruct_text_from_ocr_data(data: dict) -> str:
     return "\n".join(" ".join(lines[key]) for key in order)
 
 
-def _ocr_image(path: Path) -> tuple[str, str, str | None]:
+def ocr_region_to_box(region: tuple[float, float, float, float], width: int, height: int) -> tuple[int, int, int, int]:
+    """Convert a region given as fractions of the image (``left_frac``,
+    ``top_frac``, ``right_frac``, ``bottom_frac``, each in ``[0, 1]``) into
+    an absolute pixel box for ``Image.crop``.
+
+    Fractions, not pixels, are what gets saved (see ``save_ocr_region``)
+    precisely so the same configured region still makes sense if a later
+    screenshot has different pixel dimensions (a different monitor
+    resolution, a resized window) as long as the tooltip still appears in
+    roughly the same relative place -- which is a real assumption this
+    doesn't verify, not a guarantee; it is what the feature is for.
+    """
+    left_frac, top_frac, right_frac, bottom_frac = region
+    return (
+        round(left_frac * width), round(top_frac * height),
+        round(right_frac * width), round(bottom_frac * height),
+    )
+
+
+def _ocr_image(path: Path, *, region: tuple[float, float, float, float] | None = None) -> tuple[str, str, str | None]:
     """Run OCR once and report Tesseract's own confidence, not a guessed one.
+
+    ``region``, when given, is a ``(left_frac, top_frac, right_frac,
+    bottom_frac)`` tuple (fractions of the image's own width/height, each
+    in ``[0, 1]``) -- the image is cropped to that sub-region before OCR
+    runs, instead of always reading the whole screenshot. This exists
+    because a whole-tab screenshot mostly shows item icons with no real
+    text at all, and whatever tooltip text *is* visible competes with that
+    surrounding noise for Tesseract's attention; restricting the read to
+    just the tooltip's own area both speeds up OCR and measurably improves
+    its accuracy and reported confidence on the text that actually matters.
 
     Returns ``(text, ocr_status, confidence_label)`` where confidence_label
     is one of ``"high"``, ``"medium"``, ``"low"``, ``"empty"`` (no
@@ -325,6 +354,10 @@ def _ocr_image(path: Path) -> tuple[str, str, str | None]:
 
     try:
         with Image.open(path) as image:
+            if region is not None:
+                width, height = image.size
+                box = ocr_region_to_box(region, width, height)
+                image = image.crop(box)
             data = pytesseract.image_to_data(image, output_type=Output.DICT)
     except Exception as exc:  # OCR is optional; preserve the image record on failure.
         return "", f"ocr_error: {type(exc).__name__}: {exc}", None
@@ -341,6 +374,87 @@ def _ocr_image(path: Path) -> tuple[str, str, str | None]:
     else:
         label = "low"
     return text, "ok", label
+
+
+def preview_ocr(path: str | Path, *, region: tuple[float, float, float, float] | None = None) -> dict:
+    """Run OCR on ``path`` without touching the database -- for a "test this
+    region before saving it" button in the OCR-region configuration window.
+    Plain public wrapper around :func:`_ocr_image`, returned as a dict
+    instead of a bare tuple so the caller doesn't need to know the
+    positional order.
+    """
+    text, status, confidence = _ocr_image(Path(path), region=region)
+    return {"text": text, "status": status, "confidence": confidence}
+
+
+# --- Saved OCR region (fraction-of-image tooltip crop) --------------------
+
+def ensure_ocr_region_table(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS ocr_region_config (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            left_frac REAL NOT NULL,
+            top_frac REAL NOT NULL,
+            right_frac REAL NOT NULL,
+            bottom_frac REAL NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.commit()
+
+
+def save_ocr_region(
+    conn: sqlite3.Connection, *, left_frac: float, top_frac: float, right_frac: float, bottom_frac: float,
+) -> None:
+    """Remember a tooltip crop region (as fractions of the image) to apply
+    to every image imported from now on, until changed or cleared.
+
+    Single row by design (``ggg_app_config`` in ``ggg_auth.py`` uses the
+    same pattern) -- one saved region at a time, matching one consistent
+    screenshot-taking habit. Validated here rather than left to the
+    caller, since a malformed region saved silently would then quietly
+    crop every future import to something nonsensical.
+    """
+    if not (0.0 <= left_frac < right_frac <= 1.0 and 0.0 <= top_frac < bottom_frac <= 1.0):
+        raise ValueError(
+            "Região de OCR inválida: é preciso 0 <= esquerda < direita <= 1 "
+            "e 0 <= topo < baixo <= 1 (frações da imagem)."
+        )
+    ensure_ocr_region_table(conn)
+    conn.execute(
+        """
+        INSERT INTO ocr_region_config (id, left_frac, top_frac, right_frac, bottom_frac, updated_at)
+        VALUES (1, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            left_frac=excluded.left_frac, top_frac=excluded.top_frac,
+            right_frac=excluded.right_frac, bottom_frac=excluded.bottom_frac,
+            updated_at=excluded.updated_at
+        """,
+        (left_frac, top_frac, right_frac, bottom_frac, datetime.now(timezone.utc).isoformat()),
+    )
+    conn.commit()
+
+
+def load_ocr_region(conn: sqlite3.Connection) -> tuple[float, float, float, float] | None:
+    """Return the saved ``(left_frac, top_frac, right_frac, bottom_frac)``
+    region, or ``None`` when none is configured -- the default, meaning
+    OCR keeps reading the whole image exactly as before this feature.
+    """
+    ensure_ocr_region_table(conn)
+    row = conn.execute(
+        "SELECT left_frac, top_frac, right_frac, bottom_frac FROM ocr_region_config WHERE id=1"
+    ).fetchone()
+    if row is None:
+        return None
+    return (row["left_frac"], row["top_frac"], row["right_frac"], row["bottom_frac"])
+
+
+def clear_ocr_region(conn: sqlite3.Connection) -> None:
+    ensure_ocr_region_table(conn)
+    conn.execute("DELETE FROM ocr_region_config WHERE id=1")
+    conn.commit()
 
 
 def _ahash_from_image(image, hash_size: int = 8) -> str | None:
@@ -740,6 +854,7 @@ def ingest_image(
     known_uniques: dict[str, str | None] | None = None,
     visual_duplicate_threshold: int = 10,
     phash_index: PerceptualHashIndex | None = None,
+    ocr_region: tuple[float, float, float, float] | None = None,
 ) -> dict:
     """Ingest one image.
 
@@ -749,12 +864,17 @@ def ingest_image(
     one; called directly (as in standalone use or a single-file import)
     it falls back to the previous per-call table scan, which is fine for
     the occasional one-off image.
+
+    ``ocr_region``, when given, is forwarded to :func:`_ocr_image` to crop
+    the image to that sub-region before running OCR (see
+    ``save_ocr_region``/``load_ocr_region``). ``None`` (the default) keeps
+    the previous behaviour of reading the whole image.
     """
     source = Path(path)
     if source.suffix.lower() not in IMAGE_EXTENSIONS:
         raise ValueError(f"Formato de imagem não suportado: {source.suffix}")
     if use_ocr:
-        text, status, confidence = _ocr_image(source)
+        text, status, confidence = _ocr_image(source, region=ocr_region)
     else:
         text, status, confidence = "", "disabled", None
     phash = _average_hash(source)
@@ -775,6 +895,7 @@ def ingest_paths(
     use_ocr: bool = True, *,
     known_uniques: dict[str, str | None] | None = None,
     progress_callback: Callable[[int, int, Path], None] | None = None,
+    ocr_region: tuple[float, float, float, float] | None = None,
 ) -> list[dict]:
     """Ingest files and/or folders.
 
@@ -787,6 +908,11 @@ def ingest_paths(
     ``progress_callback``, when given, is called after each file as
     ``callback(done, total, current_path)`` so a caller (e.g. the GUI) can
     show progress instead of appearing frozen on a large batch.
+
+    ``ocr_region``, when given, is forwarded to every image's
+    :func:`ingest_image` call (see ``load_ocr_region``) -- the caller is
+    expected to load the saved region once and pass it here, rather than
+    this function reaching into the database for it itself.
 
     Visual-duplicate lookups for every image in this call share one
     in-memory :class:`PerceptualHashIndex`, built once from the database
@@ -812,7 +938,7 @@ def ingest_paths(
         if suffix in IMAGE_EXTENSIONS:
             results.append(ingest_image(
                 conn, candidate, use_ocr=use_ocr, source_tab=tab_label, known_uniques=known_uniques,
-                phash_index=phash_index,
+                phash_index=phash_index, ocr_region=ocr_region,
             ))
         elif suffix == ".txt":
             results.append(ingest_text_file(
