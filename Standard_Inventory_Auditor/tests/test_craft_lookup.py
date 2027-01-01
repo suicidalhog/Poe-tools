@@ -139,12 +139,14 @@ class ResolveItemClassNameTests(unittest.TestCase):
             calls: list[str] = []
             result = cl.resolve_item_class_name(conn, "Leather Belt", fetch_fn=_fetch_factory(calls))
             self.assertEqual(result, "Belts")
+            conn.close()
 
     def test_unknown_base_returns_none_not_a_guess(self):
         with tempfile.TemporaryDirectory() as tmp:
             conn = connect_database(Path(tmp) / "auditor.sqlite3")
             result = cl.resolve_item_class_name(conn, "Not A Real Base", fetch_fn=_fetch_factory([]))
             self.assertIsNone(result)
+            conn.close()
 
     def test_base_with_unmapped_item_class_key_returns_none(self):
         base_items = {
@@ -163,6 +165,7 @@ class ResolveItemClassNameTests(unittest.TestCase):
             conn = connect_database(Path(tmp) / "auditor.sqlite3")
             result = cl.resolve_item_class_name(conn, "Mystery Base", fetch_fn=fetch)
             self.assertIsNone(result)
+            conn.close()
 
 
 class EligibleModsTests(unittest.TestCase):

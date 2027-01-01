@@ -129,6 +129,7 @@ class ConvertItemTests(unittest.TestCase):
             self.assertEqual(parsed["item_name"], "Heavy Belt")
             self.assertEqual(parsed["item_class"], "Belts")
             self.assertEqual(parsed["item_level"], 45)
+            conn.close()
 
     def test_stack_size_and_corrupted_are_carried_through(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -138,6 +139,7 @@ class ConvertItemTests(unittest.TestCase):
             result = conv.convert_item(conn, item, fetch_fn=_fetch_factory())
             self.assertEqual(result["stack_size"], 12)
             self.assertFalse(result["corrupted"])
+            conn.close()
 
 
 if __name__ == "__main__":
