@@ -17,6 +17,7 @@ from currency_converter_window import CurrencyConverterWindow
 from ggg_sync_window import GggSyncWindow
 from vendor_recipes_window import VendorRecipesWindow
 from pob_import_window import PobImportWindow
+from duplicate_groups_window import DuplicateGroupsWindow
 import price_lookup
 
 CATEGORY_LABELS = {
@@ -75,6 +76,7 @@ class AuditorApp:
         ttk.Button(toolbar, text="Conectar conta PoE (API oficial)", command=self.open_ggg_sync).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Receitas de vendor / baixo valor", command=self.open_vendor_recipes).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Importar build (Path of Building)", command=self.open_pob_import).pack(side="left", padx=4)
+        ttk.Button(toolbar, text="Possíveis duplicatas de item", command=self.open_duplicate_groups).pack(side="left", padx=4)
 
         self.ocr_enabled = tk.BooleanVar(value=True)
         ttk.Checkbutton(toolbar, text="Tentar OCR (opcional)", variable=self.ocr_enabled).pack(side="right", padx=4)
@@ -328,6 +330,9 @@ class AuditorApp:
 
     def open_pob_import(self):
         PobImportWindow(self.root, DB_PATH)
+
+    def open_duplicate_groups(self):
+        DuplicateGroupsWindow(self.root, DB_PATH)
 
     def open_icon_tagging(self):
         rows = self.conn.execute("SELECT 1 FROM records WHERE kind='image' LIMIT 1").fetchone()

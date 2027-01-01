@@ -11,7 +11,9 @@ from core import (
     build_phash_index,
     classify_item,
     connect_database,
+    delete_record,
     export_csv,
+    find_item_duplicate_groups,
     hamming_distance,
     ingest_api_item,
     ingest_image,
@@ -764,6 +766,190 @@ class SchemaMigrationTests(unittest.TestCase):
             row = conn.execute("SELECT * FROM records WHERE sha256='abc'").fetchone()
             self.assertIsNotNone(row)
             self.assertEqual(row["legacy_status"], "not_evaluated")
+            conn.close()
+
+
+class FindItemDuplicateGroupsTests(unittest.TestCase):
+    def test_same_unique_name_twice_is_grouped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            ingest_api_item(
+                conn, item_text="Rarity: Unique\nHeadhunter\nLeather Belt\n--------\nItem Level: 78",
+                record_path="shot1.png", digest="u1",
+            )
+            ingest_api_item(
+                conn, item_text="Rarity: Unique\nHeadhunter\nLeather Belt\n--------\nItem Level: 78",
+                record_path="shot2.png", digest="u2",
+            )
+            groups = find_item_duplicate_groups(conn)
+            self.assertEqual(len(groups), 1)
+            self.assertEqual(groups[0]["item_name"], "Headhunter")
+            self.assertEqual(len(groups[0]["members"]), 2)
+            conn.close()
+
+    def test_unique_match_is_case_insensitive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            ingest_api_item(
+                conn, item_text="Rarity: Unique\nHeadhunter\nLeather Belt\n--------\nItem Level: 78",
+                record_path="shot1.png", digest="u1",
+            )
+            ingest_api_item(
+                conn, item_text="Rarity: Unique\nHEADHUNTER\nLeather Belt\n--------\nItem Level: 78",
+                record_path="shot2.png", digest="u2",
+            )
+            groups = find_item_duplicate_groups(conn)
+            self.assertEqual(len(groups), 1)
+            conn.close()
+
+    def test_different_item_level_is_not_grouped(self):
+        # Safe-by-design under-match: different (or missing) item level
+        # means "can't confirm it's the same physical item," not "it
+        # definitely isn't" -- see the function's own docstring.
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            ingest_api_item(
+                conn, item_text="Rarity: Unique\nHeadhunter\nLeather Belt\n--------\nItem Level: 78",
+                record_path="shot1.png", digest="u1",
+            )
+            ingest_api_item(
+                conn, item_text="Rarity: Unique\nHeadhunter\nLeather Belt\n--------\nItem Level: 79",
+                record_path="shot2.png", digest="u2",
+            )
+            self.assertEqual(find_item_duplicate_groups(conn), [])
+            conn.close()
+
+    def test_single_occurrence_is_not_a_group(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            ingest_api_item(
+                conn, item_text="Rarity: Unique\nHeadhunter\nLeather Belt\n--------\nItem Level: 78",
+                record_path="shot1.png", digest="u1",
+            )
+            self.assertEqual(find_item_duplicate_groups(conn), [])
+            conn.close()
+
+    def test_normal_rarity_items_are_never_grouped(self):
+        # Owning many of the same common base is completely normal and
+        # must never be reported as a "possible duplicate."
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            for i in range(5):
+                ingest_api_item(
+                    conn, item_text="Rarity: Normal\nLeather Belt",
+                    record_path=f"shot{i}.png", digest=f"n{i}",
+                )
+            self.assertEqual(find_item_duplicate_groups(conn), [])
+            conn.close()
+
+    def test_rare_items_grouped_by_name_base_and_level(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            ingest_api_item(
+                conn, item_text="Rarity: Rare\nDoom Grip\nCoral Ring\n--------\nItem Level: 50",
+                record_path="shot1.png", digest="r1",
+            )
+            ingest_api_item(
+                conn, item_text="Rarity: Rare\nDoom Grip\nCoral Ring\n--------\nItem Level: 50",
+                record_path="shot2.png", digest="r2",
+            )
+            groups = find_item_duplicate_groups(conn)
+            self.assertEqual(len(groups), 1)
+            self.assertEqual(groups[0]["base_name"], "Coral Ring")
+            conn.close()
+
+    def test_records_missing_both_name_and_base_are_never_grouped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            conn.execute(
+                "INSERT INTO records (imported_at, kind, path, filename, sha256, rarity) "
+                "VALUES ('2026-01-01T00:00:00+00:00', 'image', 'a.png', 'a.png', 'x1', 'Unique')"
+            )
+            conn.execute(
+                "INSERT INTO records (imported_at, kind, path, filename, sha256, rarity) "
+                "VALUES ('2026-01-01T00:00:00+00:00', 'image', 'b.png', 'b.png', 'x2', 'Unique')"
+            )
+            conn.commit()
+            self.assertEqual(find_item_duplicate_groups(conn), [])
+            conn.close()
+
+    def test_members_sorted_oldest_first_and_groups_largest_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            # Two occurrences of one unique, three of another -- the
+            # larger group should sort first.
+            for digest in ("a1", "a2"):
+                ingest_api_item(
+                    conn, item_text="Rarity: Unique\nAbyssus\nNightmare Bascinet\n--------\nItem Level: 80",
+                    record_path=f"{digest}.png", digest=digest,
+                )
+            for digest in ("b1", "b2", "b3"):
+                ingest_api_item(
+                    conn, item_text="Rarity: Unique\nHeadhunter\nLeather Belt\n--------\nItem Level: 78",
+                    record_path=f"{digest}.png", digest=digest,
+                )
+            groups = find_item_duplicate_groups(conn)
+            self.assertEqual(groups[0]["item_name"], "Headhunter")
+            self.assertEqual(len(groups[0]["members"]), 3)
+            ids = [m["id"] for m in groups[0]["members"]]
+            self.assertEqual(ids, sorted(ids))  # inserted in order -> oldest (lowest id) first
+            conn.close()
+
+
+class DeleteRecordTests(unittest.TestCase):
+    def test_deletes_the_row(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = ingest_api_item(
+                conn, item_text="Rarity: Normal\nLeather Belt", record_path="a.png", digest="d1",
+            )
+            self.assertTrue(delete_record(conn, result["id"]))
+            self.assertIsNone(
+                conn.execute("SELECT id FROM records WHERE id=?", (result["id"],)).fetchone()
+            )
+            conn.close()
+
+    def test_unknown_id_returns_false(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            self.assertFalse(delete_record(conn, 99999))
+            conn.close()
+
+    def test_dangling_duplicate_of_pointers_are_cleared(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            # Same ggg_item_id (digest) under two different paths -- a
+            # genuine second row flagged duplicate_of the first, not a
+            # same-path resync collapsing into one row (see
+            # test_same_item_id_in_a_new_location_flags_possible_duplicate_not_a_resync
+            # in ApiItemIngestTests above for that distinction).
+            first = ingest_api_item(
+                conn, item_text="Rarity: Normal\nLeather Belt",
+                record_path="ggg-api://Standard/stash/tab1", digest="d2", ggg_item_id="d2",
+            )
+            second = ingest_api_item(
+                conn, item_text="Rarity: Normal\nLeather Belt",
+                record_path="ggg-api://Standard/stash/tab2", digest="d2", ggg_item_id="d2",
+            )
+            self.assertTrue(delete_record(conn, first["id"]))
+            row = conn.execute(
+                "SELECT duplicate_of FROM records WHERE id=?", (second["id"],),
+            ).fetchone()
+            self.assertIsNone(row["duplicate_of"])
+            conn.close()
+
+    def test_missing_detected_icons_table_does_not_raise(self):
+        # A database that never used the icon-recognition feature has no
+        # detected_icons table at all -- deleting a record must not blow
+        # up just because that optional feature was never touched.
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            tables = {row["name"] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()}
+            self.assertNotIn("detected_icons", tables)
+            result = ingest_api_item(conn, item_text="Rarity: Normal\nLeather Belt", record_path="a.png", digest="d3")
+            self.assertTrue(delete_record(conn, result["id"]))
             conn.close()
 
 

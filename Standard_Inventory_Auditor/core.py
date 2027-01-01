@@ -821,3 +821,130 @@ def export_csv(conn: sqlite3.Connection, destination: str | Path) -> int:
         for row in rows:
             writer.writerow([row[column] for column in columns])
     return len(rows)
+
+
+# Rarities where a name/base match across two different screenshots is a
+# real, comparatively rare signal that they're the same physical item seen
+# twice. Deliberately excludes Normal/Magic/Currency/Gem/Divination
+# Card/Map: owning several of the exact same common item (many Leather
+# Belts, many Portal Scrolls, many copies of the same gem) is completely
+# normal, and including those rarities here would flood this report with
+# items that are genuinely *not* duplicates of each other.
+_DUPLICATE_SCAN_RARITIES = {"unique", "rare"}
+
+
+def find_item_duplicate_groups(conn: sqlite3.Connection) -> list[dict]:
+    """Group existing records that look like the same physical item,
+    seen in more than one screenshot/import.
+
+    This is a **review aid, never an automatic merge or delete** -- same
+    spirit as the whole-image perceptual-hash hint computed during
+    ingestion (``visual_duplicate_of``/``visual_duplicate_distance``).
+    It only reads the ``records`` table; nothing here changes the
+    database. The caller (the GUI) decides what, if anything, to do
+    with a group -- typically deleting the extra copy via
+    :func:`delete_record` once the user has looked at it.
+
+    The grouping signature is ``(rarity, item_name, base_name,
+    item_level, corrupted, identified)``, all case-insensitive on the
+    text fields. See ``_DUPLICATE_SCAN_RARITIES`` above for why this
+    only scans Unique and Rare records. Records missing *both*
+    ``item_name`` and ``base_name`` (OCR failed, or the layout couldn't
+    be determined) are never grouped -- there's nothing reliable to key
+    on. ``identified``/``corrupted`` are only ever populated for
+    GGG-API-sourced records today (OCR'd clipboard text doesn't carry
+    them), so for a pure-OCR catalog this narrows nothing extra, but it
+    avoids merging, say, an API-known corrupted copy with an OCR'd
+    uncorrupted one that otherwise matches.
+
+    **Known limitation, by design rather than oversight:** if
+    ``item_level`` wasn't extracted for one of two screenshots of the
+    truly same item (a crop that missed the "Item Level:" line, or an
+    older import), the two won't match -- this function only ever
+    under-reports candidates, never invents a match it can't support.
+
+    Returns a list of groups (only those with 2+ members), each::
+
+        {
+            "rarity": str, "item_name": str | None, "base_name": str | None,
+            "item_level": int | None,
+            "members": [{"id", "path", "source_tab", "imported_at", "kind"}, ...],
+        }
+
+    ``members`` is sorted by import time (oldest first); groups are
+    sorted largest-first, then by name, for a stable, useful default
+    order.
+    """
+    placeholders = ",".join("?" for _ in _DUPLICATE_SCAN_RARITIES)
+    rows = conn.execute(
+        f"""
+        SELECT id, path, source_tab, imported_at, kind, rarity, item_name, base_name,
+               item_level, corrupted, identified
+        FROM records
+        WHERE LOWER(rarity) IN ({placeholders})
+        """,
+        tuple(_DUPLICATE_SCAN_RARITIES),
+    ).fetchall()
+
+    groups: dict[tuple, list[sqlite3.Row]] = {}
+    for row in rows:
+        name = (row["item_name"] or "").strip().lower()
+        base = (row["base_name"] or "").strip().lower()
+        if not name and not base:
+            continue
+        key = (
+            (row["rarity"] or "").strip().lower(), name, base, row["item_level"],
+            bool(row["corrupted"]), bool(row["identified"]),
+        )
+        groups.setdefault(key, []).append(row)
+
+    result = []
+    for members in groups.values():
+        if len(members) < 2:
+            continue
+        ordered = sorted(members, key=lambda m: m["imported_at"] or "")
+        result.append({
+            "rarity": ordered[0]["rarity"],
+            "item_name": ordered[0]["item_name"],
+            "base_name": ordered[0]["base_name"],
+            "item_level": ordered[0]["item_level"],
+            "members": [
+                {
+                    "id": m["id"], "path": m["path"], "source_tab": m["source_tab"],
+                    "imported_at": m["imported_at"], "kind": m["kind"],
+                }
+                for m in ordered
+            ],
+        })
+
+    result.sort(key=lambda g: (-len(g["members"]), (g["item_name"] or g["base_name"] or "").lower()))
+    return result
+
+
+def delete_record(conn: sqlite3.Connection, record_id: int) -> bool:
+    """Delete one catalog record by id.
+
+    Only removes the database row (and bookkeeping that refers to it);
+    it never touches the original image/text file on disk -- the user's
+    own screenshots/exports are never modified or removed by this tool.
+
+    Other records' ``duplicate_of``/``visual_duplicate_of`` pointers to
+    this id are cleared (set to ``NULL``) rather than left dangling, so
+    the main list doesn't go on reporting "duplicate of #<id>" for an id
+    that no longer exists. Detected-icon rows from the optional,
+    separately-created icon-recognition feature are cleaned up too, when
+    that feature's table exists on this database (a database that never
+    used that feature simply has nothing to clean up there).
+
+    Returns ``True`` if a row was actually deleted, ``False`` if
+    ``record_id`` didn't exist (nothing to do -- not an error).
+    """
+    conn.execute("UPDATE records SET duplicate_of=NULL WHERE duplicate_of=?", (record_id,))
+    conn.execute("UPDATE records SET visual_duplicate_of=NULL WHERE visual_duplicate_of=?", (record_id,))
+    try:
+        conn.execute("DELETE FROM detected_icons WHERE record_id=?", (record_id,))
+    except sqlite3.OperationalError:
+        pass  # icon-recognition feature's tables were never created on this database
+    cursor = conn.execute("DELETE FROM records WHERE id=?", (record_id,))
+    conn.commit()
+    return cursor.rowcount > 0
