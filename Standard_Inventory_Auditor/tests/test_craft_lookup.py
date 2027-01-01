@@ -84,9 +84,17 @@ MODS = {
 }
 
 
+ITEM_CLASSES = {
+    "Belt": {"name": "Belts"},
+    "Amulet": {"name": "Amulets"},
+}
+
+
 def _fetch_factory(calls: list):
     def fetch(url: str) -> dict:
         calls.append(url)
+        if "item_classes" in url:
+            return ITEM_CLASSES
         if "base_items" in url:
             return BASE_ITEMS
         if "mods" in url:
@@ -119,6 +127,42 @@ class FindBaseEntriesTests(unittest.TestCase):
     def test_case_insensitive(self):
         found = cl.find_base_entries(BASE_ITEMS, "leather belt")
         self.assertEqual(len(found["candidates"]), 1)
+
+
+class ResolveItemClassNameTests(unittest.TestCase):
+    """base_type name -> the exact "Item Class:" string, for sources (the
+    official GGG API) that give a base type but no item-class text."""
+
+    def test_resolves_known_base_to_its_display_item_class(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "auditor.sqlite3")
+            calls: list[str] = []
+            result = cl.resolve_item_class_name(conn, "Leather Belt", fetch_fn=_fetch_factory(calls))
+            self.assertEqual(result, "Belts")
+
+    def test_unknown_base_returns_none_not_a_guess(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "auditor.sqlite3")
+            result = cl.resolve_item_class_name(conn, "Not A Real Base", fetch_fn=_fetch_factory([]))
+            self.assertIsNone(result)
+
+    def test_base_with_unmapped_item_class_key_returns_none(self):
+        base_items = {
+            "X": {"domain": "item", "item_class": "NoSuchKey", "name": "Mystery Base",
+                  "release_state": "released", "tags": ["default"]},
+        }
+
+        def fetch(url: str) -> dict:
+            if "item_classes" in url:
+                return ITEM_CLASSES
+            if "base_items" in url:
+                return base_items
+            raise AssertionError(f"unexpected URL: {url}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "auditor.sqlite3")
+            result = cl.resolve_item_class_name(conn, "Mystery Base", fetch_fn=fetch)
+            self.assertIsNone(result)
 
 
 class EligibleModsTests(unittest.TestCase):

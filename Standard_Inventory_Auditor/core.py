@@ -79,6 +79,11 @@ _NEW_COLUMNS: dict[str, str] = {
     "price_status": "TEXT",
     "price_checked_at": "TEXT",
     "item_level": "INTEGER",
+    "identified": "INTEGER",
+    "corrupted": "INTEGER",
+    "stack_size": "INTEGER",
+    "league": "TEXT",
+    "ggg_item_id": "TEXT",
 }
 
 # Rarities whose clipboard text does not have a distinct "base type" line
@@ -587,8 +592,16 @@ def _insert_record(
     known_uniques: dict[str, str | None] | None = None,
     visual_duplicate_threshold: int = 10,
     phash_index: PerceptualHashIndex | None = None,
+    identified: bool | None = None,
+    corrupted: bool | None = None,
+    stack_size: int | None = None,
+    league: str | None = None,
+    ggg_item_id: str | None = None,
 ) -> tuple[int, bool]:
-    resolved = str(path.expanduser().resolve())
+    # "ggg_api" records have no real file on disk -- their "path" is a
+    # synthetic, already-stable logical location (see ingest_api_item), so
+    # it must be kept verbatim rather than resolved against the cwd.
+    resolved = str(path) if kind == "ggg_api" else str(path.expanduser().resolve())
     existing_same = conn.execute(
         "SELECT id FROM records WHERE path=? AND sha256=? ORDER BY id LIMIT 1",
         (resolved, digest),
@@ -617,8 +630,8 @@ def _insert_record(
             rarity, item_name, base_name, item_text, ocr_status,
             source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
             ocr_confidence, known_unique_match, legacy_status, item_class, category,
-            item_level
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_evaluated', ?, ?, ?)
+            item_level, identified, corrupted, stack_size, league, ggg_item_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_evaluated', ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         datetime.now(timezone.utc).isoformat(timespec="seconds"),
         kind, resolved, path.name, digest,
@@ -628,6 +641,9 @@ def _insert_record(
         source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
         ocr_confidence, known_unique_match, parsed["item_class"], category,
         parsed["item_level"],
+        None if identified is None else int(identified),
+        None if corrupted is None else int(corrupted),
+        stack_size, league, ggg_item_id,
     ))
     conn.commit()
     new_id = int(cursor.lastrowid)
@@ -651,6 +667,44 @@ def ingest_text_file(
         source_tab=source_tab, known_uniques=known_uniques,
     )
     return {"id": record_id, "duplicate": duplicate, "kind": "item_text", "path": str(source)}
+
+
+def ingest_api_item(
+    conn: sqlite3.Connection, *,
+    item_text: str,
+    record_path: str,
+    digest: str,
+    source_tab: str | None = None,
+    identified: bool | None = None,
+    corrupted: bool | None = None,
+    stack_size: int | None = None,
+    league: str | None = None,
+    ggg_item_id: str | None = None,
+    known_uniques: dict[str, str | None] | None = None,
+) -> dict:
+    """Ingest one item that came from the official GGG API, not a file.
+
+    There is no real file on disk for these records, so the caller
+    supplies a synthesized clipboard-style ``item_text`` (see
+    ``ggg_item_convert.synthesize_item_text``) plus a *stable* logical
+    ``record_path`` (e.g. ``ggg-api://Standard/stash/<tab id>``) and a
+    content ``digest`` (the item's own GGG-provided ``id`` works well —
+    it is already a stable per-item identifier). Re-syncing the same,
+    unchanged item is then recognised as "already imported" exactly the
+    same way ``_insert_record`` already recognises an unchanged file by
+    ``(path, sha256)``; an item that *moved* (same id, different tab or
+    character) is flagged as a possible duplicate of the original row,
+    which is the correct signal for "seen this exact item before, just
+    somewhere else now".
+    """
+    record_id, duplicate = _insert_record(
+        conn, kind="ggg_api", path=Path(record_path), digest=digest,
+        item_text=item_text, ocr_status="not_applicable",
+        source_tab=source_tab, known_uniques=known_uniques,
+        identified=identified, corrupted=corrupted,
+        stack_size=stack_size, league=league, ggg_item_id=ggg_item_id,
+    )
+    return {"id": record_id, "duplicate": duplicate, "kind": "ggg_api", "path": record_path}
 
 
 def ingest_image(
@@ -750,7 +804,8 @@ def export_csv(conn: sqlite3.Connection, destination: str | Path) -> int:
                rarity, item_name, base_name, item_class, item_level, category, ocr_status, ocr_confidence,
                source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
                known_unique_match, legacy_status, price_chaos, price_divine,
-               price_status, price_checked_at, item_text
+               price_status, price_checked_at,
+               identified, corrupted, stack_size, league, ggg_item_id, item_text
         FROM records ORDER BY id
     """).fetchall()
     columns = list(rows[0].keys()) if rows else [

@@ -13,6 +13,7 @@ from core import (
     connect_database,
     export_csv,
     hamming_distance,
+    ingest_api_item,
     ingest_image,
     ingest_paths,
     ingest_text_file,
@@ -470,6 +471,91 @@ class TextIngestTests(unittest.TestCase):
             result = ingest_text_file(conn, source, known_uniques=catalog)
             row = conn.execute("SELECT category FROM records WHERE id=?", (result["id"],)).fetchone()
             self.assertEqual(row["category"], "unique_known")
+            conn.close()
+
+
+class ApiItemIngestTests(unittest.TestCase):
+    """``ingest_api_item`` -- items that came from the official GGG API,
+    not a file on disk (see ggg_sync.py / ggg_item_convert.py)."""
+
+    def test_basic_insert_sets_api_only_columns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = ingest_api_item(
+                conn,
+                item_text="Rarity: Currency\nChaos Orb",
+                record_path="ggg-api://Standard/stash/tab1",
+                digest="a" * 64,
+                source_tab="Stash: tab1",
+                identified=True, corrupted=False, stack_size=12,
+                league="Standard", ggg_item_id="a" * 64,
+            )
+            self.assertFalse(result["duplicate"])
+            row = conn.execute(
+                "SELECT identified, corrupted, stack_size, league, ggg_item_id, kind, rarity "
+                "FROM records WHERE id=?", (result["id"],),
+            ).fetchone()
+            self.assertEqual(row["identified"], 1)
+            self.assertEqual(row["corrupted"], 0)
+            self.assertEqual(row["stack_size"], 12)
+            self.assertEqual(row["league"], "Standard")
+            self.assertEqual(row["ggg_item_id"], "a" * 64)
+            self.assertEqual(row["kind"], "ggg_api")
+            self.assertEqual(row["rarity"], "Currency")
+            conn.close()
+
+    def test_resyncing_same_item_same_location_is_recognised_as_duplicate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            kwargs = dict(
+                item_text="Rarity: Normal\nLeather Belt",
+                record_path="ggg-api://Standard/stash/tab1",
+                digest="b" * 64, ggg_item_id="b" * 64,
+            )
+            first = ingest_api_item(conn, **kwargs)
+            second = ingest_api_item(conn, **kwargs)
+            self.assertFalse(first["duplicate"])
+            self.assertTrue(second["duplicate"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM records").fetchone()[0], 1)
+            conn.close()
+
+    def test_same_item_id_in_a_new_location_flags_possible_duplicate_not_a_resync(self):
+        """Same GGG item id (the digest) seen under a different stash/character
+        path -- e.g. the user moved it -- should surface as duplicate_of the
+        original row, not silently collapse into "already imported"."""
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            first = ingest_api_item(
+                conn, item_text="Rarity: Normal\nLeather Belt",
+                record_path="ggg-api://Standard/stash/tab1", digest="c" * 64, ggg_item_id="c" * 64,
+            )
+            second = ingest_api_item(
+                conn, item_text="Rarity: Normal\nLeather Belt",
+                record_path="ggg-api://Standard/stash/tab2", digest="c" * 64, ggg_item_id="c" * 64,
+            )
+            # "duplicate": True here means "this digest was already seen
+            # under some path" (same semantics as a re-scanned image) -- a
+            # brand-new row is still inserted, which the count below checks.
+            self.assertTrue(second["duplicate"])
+            row = conn.execute(
+                "SELECT duplicate_of FROM records WHERE id=?", (second["id"],),
+            ).fetchone()
+            self.assertEqual(row["duplicate_of"], first["id"])
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM records").fetchone()[0], 2)
+            conn.close()
+
+    def test_unknown_identified_or_corrupted_is_stored_as_null_not_false(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = connect_database(Path(tmp) / "db.sqlite3")
+            result = ingest_api_item(
+                conn, item_text="Rarity: Normal\nLeather Belt",
+                record_path="ggg-api://Standard/stash/tab1", digest="d" * 64,
+            )
+            row = conn.execute(
+                "SELECT identified, corrupted FROM records WHERE id=?", (result["id"],),
+            ).fetchone()
+            self.assertIsNone(row["identified"])
+            self.assertIsNone(row["corrupted"])
             conn.close()
 
 

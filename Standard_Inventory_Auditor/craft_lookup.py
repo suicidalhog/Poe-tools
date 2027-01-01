@@ -61,6 +61,7 @@ REPOE_RAW_BASE = "https://raw.githubusercontent.com/brather1ng/RePoE/master/RePo
 DATASET_FILES = {
     "mods": "mods.min.json",
     "base_items": "base_items.min.json",
+    "item_classes": "item_classes.min.json",
 }
 CACHE_HOURS = 24
 USER_AGENT = (
@@ -204,6 +205,41 @@ def find_base_entries(base_items: dict, base_name: str) -> dict:
     # cases we can't silently pick one, so fall back to the full match
     # set and flag it as ambiguous.
     return {"candidates": all_matches, "ambiguous": True}
+
+
+def resolve_item_class_name(
+    conn: sqlite3.Connection, base_type_name: str, *,
+    fetch_fn: Callable[[str], dict] | None = None, force_refresh: bool = False,
+) -> str | None:
+    """Look up the human-readable "Item Class:" string for a base type name.
+
+    Some item sources (notably the official GGG API -- see
+    ``ggg_item_convert.py``) give an exact base type name (``baseType``)
+    but no item-class string the way PoE's own clipboard export does
+    (there is no "Item Class:" line to parse). RePoE's ``base_items``
+    dataset has an ``item_class`` key per entry (e.g. ``"Belt"``), and
+    its separate ``item_classes`` dataset maps that internal key to the
+    exact display name PoE's clipboard text uses (e.g. ``"Belts"``) --
+    verified against real RePoE data while building this function:
+    ``base_items["Metadata/.../BeltStr1"]["item_class"] == "Belt"`` and
+    ``item_classes["Belt"]["name"] == "Belts"``.
+
+    Returns ``None`` (never a guess) when the base type isn't found at
+    all, or is found but its ``item_class`` key isn't in the
+    ``item_classes`` dataset.
+    """
+    base_items = get_dataset(conn, "base_items", fetch_fn=fetch_fn, force_refresh=force_refresh)
+    found = find_base_entries(base_items, base_type_name)
+    if not found["candidates"]:
+        return None
+    class_key = found["candidates"][0].get("item_class")
+    if not class_key:
+        return None
+    item_classes = get_dataset(conn, "item_classes", fetch_fn=fetch_fn, force_refresh=force_refresh)
+    entry = item_classes.get(class_key)
+    if not entry:
+        return None
+    return entry.get("name")
 
 
 def _is_mod_eligible(mod: dict, base_tags: set[str]) -> int | None:
