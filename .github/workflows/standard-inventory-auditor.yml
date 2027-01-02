@@ -23,6 +23,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Install optional OCR/image dependencies
+        working-directory: Standard_Inventory_Auditor
+        # Without this, every Pillow-gated test (image dedup, OCR, icon
+        # recognition) silently skips instead of actually running, which
+        # made "OK" in CI misleading for most of this module's test
+        # coverage. Keep going if this fails (e.g. a transient index
+        # outage) rather than failing the whole job over an optional
+        # dependency -- the tests themselves still skip cleanly without it.
+        run: python -m pip install -r requirements-ocr.txt || echo "OCR/image deps unavailable; image-gated tests will skip"
       - name: Run unit tests
         working-directory: Standard_Inventory_Auditor
         run: python -m unittest discover -s tests -v
