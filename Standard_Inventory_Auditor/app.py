@@ -9,7 +9,8 @@ from tkinter import filedialog, messagebox, ttk
 from pathlib import Path
 
 from core import (
-    connect_database, default_database_path, export_csv, ingest_paths, load_known_uniques, load_ocr_region,
+    connect_database, default_database_path, export_csv, ingest_paths, load_known_uniques,
+    load_legacy_signatures, load_ocr_region, set_legacy_status,
 )
 from icon_tagging_window import IconTaggingWindow
 from craft_suggestion_window import CraftSuggestionWindow
@@ -26,6 +27,10 @@ CATEGORY_LABELS = {
     "map": "Mapa", "gem": "Gema", "quest_item": "Item de missão",
     "unique_known": "Único catalogado", "unique_unknown": "Único (não catalogado)",
     "rare": "Raro", "magic": "Mágico", "normal": "Normal", "uncategorized": "Sem categoria",
+}
+
+LEGACY_STATUS_LABELS = {
+    "not_evaluated": "Não avaliado", "legacy": "Legacy confirmado", "confirmed_current": "Atual confirmado",
 }
 
 DB_PATH = default_database_path()
@@ -55,6 +60,8 @@ class AuditorApp:
         self.status = tk.StringVar(value=f"Banco local: {DB_PATH}")
         self.known_uniques = None
         self.known_uniques_path = None
+        self.legacy_signatures = None
+        self.legacy_signatures_path = None
         self._progress_queue: "queue.Queue[tuple]" = queue.Queue()
         self._import_thread: threading.Thread | None = None
         self._build()
@@ -70,6 +77,7 @@ class AuditorApp:
         ttk.Button(toolbar, text="Exportar CSV", command=self.export).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Atualizar", command=self.refresh).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Catálogo de únicos (opcional)", command=self.pick_known_uniques).pack(side="left", padx=4)
+        ttk.Button(toolbar, text="Catálogo de itens legacy (opcional)", command=self.pick_legacy_signatures).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Reconhecimento visual de ícones", command=self.open_icon_tagging).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Região de OCR", command=self.open_ocr_region).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Consultar preço (poe.ninja)", command=self.lookup_price_selected).pack(side="left", padx=4)
@@ -79,6 +87,8 @@ class AuditorApp:
         ttk.Button(toolbar, text="Receitas de vendor / baixo valor", command=self.open_vendor_recipes).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Importar build (Path of Building)", command=self.open_pob_import).pack(side="left", padx=4)
         ttk.Button(toolbar, text="Possíveis duplicatas de item", command=self.open_duplicate_groups).pack(side="left", padx=4)
+        ttk.Button(toolbar, text="Marcar selecionados: legacy", command=lambda: self.mark_legacy_selected("legacy")).pack(side="left", padx=4)
+        ttk.Button(toolbar, text="Marcar selecionados: atual", command=lambda: self.mark_legacy_selected("confirmed_current")).pack(side="left", padx=4)
 
         self.ocr_enabled = tk.BooleanVar(value=True)
         ttk.Checkbutton(toolbar, text="Tentar OCR (opcional)", variable=self.ocr_enabled).pack(side="right", padx=4)
@@ -95,6 +105,7 @@ class AuditorApp:
             "id", "kind", "filename", "source_tab", "rarity", "item_name", "base_name",
             "category", "price",
             "duplicate", "visual_duplicate", "ocr_status", "ocr_confidence", "known_unique",
+            "legacy_match", "legacy_status",
         )
         self.table = ttk.Treeview(self.root, columns=columns, show="headings")
         headings = {
@@ -103,12 +114,14 @@ class AuditorApp:
             "category": "Categoria", "price": "Preço estimado (poe.ninja)",
             "duplicate": "Duplicata exata", "visual_duplicate": "Possível duplicata visual",
             "ocr_status": "OCR", "ocr_confidence": "Confiança OCR", "known_unique": "Único reconhecido",
+            "legacy_match": "Possível legacy (padrão batido)", "legacy_status": "Status legacy",
         }
         widths = {
             "id": 50, "kind": 80, "filename": 170, "source_tab": 110, "rarity": 80,
             "item_name": 150, "base_name": 130, "category": 130, "price": 170,
             "duplicate": 100, "visual_duplicate": 150,
             "ocr_status": 110, "ocr_confidence": 100, "known_unique": 130,
+            "legacy_match": 170, "legacy_status": 120,
         }
         for col in columns:
             self.table.heading(col, text=headings[col])
@@ -133,6 +146,37 @@ class AuditorApp:
             )
         except Exception as exc:
             messagebox.showerror("Falha ao carregar catálogo", str(exc))
+
+    def pick_legacy_signatures(self):
+        path = filedialog.askopenfilename(
+            title="Selecione o catálogo de itens legacy (JSON opcional, fornecido por você)",
+            filetypes=[("JSON", "*.json"), ("Todos os arquivos", "*.*")],
+        )
+        if not path:
+            return
+        try:
+            self.legacy_signatures = load_legacy_signatures(path)
+            self.legacy_signatures_path = path
+            messagebox.showinfo(
+                "Catálogo carregado",
+                f"{len(self.legacy_signatures)} único(s) com padrão legacy carregado(s) de {Path(path).name}.\n\n"
+                "Isso só sinaliza uma possível correspondência na tabela (coluna \"Possível legacy\") -- "
+                "o status legacy de cada item continua manual (botões \"Marcar selecionados\").",
+            )
+        except Exception as exc:
+            messagebox.showerror("Falha ao carregar catálogo", str(exc))
+
+    def mark_legacy_selected(self, status: str):
+        selection = self.table.selection()
+        if not selection:
+            messagebox.showwarning(
+                "Nenhum item selecionado", "Selecione uma ou mais linhas na tabela antes de marcar o status legacy.",
+            )
+            return
+        ids = [int(self.table.item(item, "values")[0]) for item in selection]
+        for record_id in ids:
+            set_legacy_status(self.conn, record_id, status)
+        self.refresh()
 
     def import_files(self):
         files = filedialog.askopenfilenames(
@@ -162,6 +206,7 @@ class AuditorApp:
 
         use_ocr = self.ocr_enabled.get()
         known_uniques = self.known_uniques
+        legacy_signatures = self.legacy_signatures
         self._set_import_buttons_enabled(False)
         self.progress.configure(value=0, maximum=100)
         self.status.set("Importando... isso pode levar alguns minutos para lotes grandes.")
@@ -180,6 +225,7 @@ class AuditorApp:
                     ocr_region = load_ocr_region(worker_conn) if use_ocr else None
                     results = ingest_paths(
                         worker_conn, paths, use_ocr=use_ocr, known_uniques=known_uniques,
+                        legacy_signatures=legacy_signatures,
                         progress_callback=progress_callback, ocr_region=ocr_region,
                     )
                 finally:
@@ -232,6 +278,7 @@ class AuditorApp:
             SELECT id, kind, filename, source_tab, rarity, item_name, base_name, category,
                    duplicate_of, visual_duplicate_of, visual_duplicate_distance,
                    ocr_status, ocr_confidence, known_unique_match,
+                   legacy_signature_match, legacy_status,
                    price_chaos, price_divine, price_status
             FROM records ORDER BY id DESC
         """).fetchall()
@@ -249,6 +296,8 @@ class AuditorApp:
                 visual_dup,
                 row["ocr_status"] or "", row["ocr_confidence"] or "",
                 row["known_unique_match"] or "",
+                row["legacy_signature_match"] or "",
+                LEGACY_STATUS_LABELS.get(row["legacy_status"], row["legacy_status"] or ""),
             ))
         self.status.set(f"{len(rows)} registros | Banco local: {DB_PATH}")
 

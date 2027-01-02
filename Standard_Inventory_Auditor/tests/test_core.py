@@ -21,11 +21,13 @@ from core import (
     ingest_paths,
     ingest_text_file,
     load_known_uniques,
+    load_legacy_signatures,
     load_ocr_region,
     ocr_region_to_box,
     parse_item_text,
     preview_ocr,
     save_ocr_region,
+    set_legacy_status,
     sha256_file,
 )
 
@@ -392,6 +394,26 @@ class TextIngestTests(unittest.TestCase):
             self.assertEqual(row["source_tab"], "Tab01_Uniques")
             conn.close()
 
+    def test_ingest_paths_forwards_legacy_signatures_to_every_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            signatures = load_legacy_signatures(self._write_legacy_catalog(
+                root, {"Mageblood": [{"pattern": "Allies in your Presence"}]}
+            ))
+            tab = root / "Tab01"
+            tab.mkdir()
+            (tab / "item.txt").write_text(
+                "Rarity: Unique\nMageblood\nHeavy Belt\nAllies in your Presence deal more damage",
+                encoding="utf-8",
+            )
+            conn = connect_database(root / "db.sqlite3")
+            results = ingest_paths(conn, [tab], use_ocr=False, legacy_signatures=signatures)
+            row = conn.execute(
+                "SELECT legacy_signature_match FROM records WHERE id=?", (results[0]["id"],)
+            ).fetchone()
+            self.assertEqual(row["legacy_signature_match"], "Allies in your Presence")
+            conn.close()
+
     def test_known_uniques_match_is_optional_and_opt_in(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -492,6 +514,116 @@ class TextIngestTests(unittest.TestCase):
             self.assertEqual(row["legacy_status"], "not_evaluated")
             conn.close()
 
+    def test_legacy_signature_match_is_optional_and_opt_in(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            catalog_path = root / "legacy_signatures.json"
+            catalog_path.write_text(json.dumps({
+                "Headhunter": [{"pattern": "40% increased Rarity of Items found", "note": "exemplo fictício"}]
+            }), encoding="utf-8")
+            signatures = load_legacy_signatures(catalog_path)
+
+            source = root / "item.txt"
+            source.write_text(
+                "Rarity: Unique\nHeadhunter\nLeather Belt\n40% increased Rarity of Items found",
+                encoding="utf-8",
+            )
+            conn = connect_database(root / "db.sqlite3")
+
+            # Without a catalog: no match is ever asserted, and legacy_status
+            # stays untouched -- this is a hint, never a verdict.
+            without = ingest_text_file(conn, source)
+            row = conn.execute(
+                "SELECT legacy_signature_match, legacy_status FROM records WHERE id=?", (without["id"],)
+            ).fetchone()
+            self.assertIsNone(row["legacy_signature_match"])
+            self.assertEqual(row["legacy_status"], "not_evaluated")
+
+            # With a catalog explicitly supplied: the pattern match is
+            # recorded, but legacy_status is still left for a human to set.
+            other = root / "item2.txt"
+            other.write_text(
+                "Rarity: Unique\nHeadhunter\nLeather Belt\n40% increased Rarity of Items found",
+                encoding="utf-8",
+            )
+            with_catalog = ingest_text_file(conn, other, legacy_signatures=signatures)
+            row2 = conn.execute(
+                "SELECT legacy_signature_match, legacy_status FROM records WHERE id=?", (with_catalog["id"],)
+            ).fetchone()
+            self.assertEqual(row2["legacy_signature_match"], "40% increased Rarity of Items found")
+            self.assertEqual(row2["legacy_status"], "not_evaluated")
+            conn.close()
+
+    def test_legacy_signature_match_requires_unique_rarity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            signatures = load_legacy_signatures(self._write_legacy_catalog(
+                root, {"Headhunter": [{"pattern": "40% increased Rarity"}]}
+            ))
+            source = root / "item.txt"
+            source.write_text("Rarity: Rare\nHeadhunter\nLeather Belt\n40% increased Rarity", encoding="utf-8")
+            conn = connect_database(root / "db.sqlite3")
+            result = ingest_text_file(conn, source, legacy_signatures=signatures)
+            row = conn.execute(
+                "SELECT legacy_signature_match FROM records WHERE id=?", (result["id"],)
+            ).fetchone()
+            self.assertIsNone(row["legacy_signature_match"])
+            conn.close()
+
+    def test_legacy_signature_match_is_case_insensitive_and_requires_the_pattern(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            signatures = load_legacy_signatures(self._write_legacy_catalog(
+                root, {"headhunter": [{"pattern": "SOME DISTINCT LINE"}]}
+            ))
+            source = root / "item.txt"
+            source.write_text("Rarity: Unique\nHeadhunter\nLeather Belt\nsome distinct line", encoding="utf-8")
+            conn = connect_database(root / "db.sqlite3")
+            result = ingest_text_file(conn, source, legacy_signatures=signatures)
+            row = conn.execute(
+                "SELECT legacy_signature_match FROM records WHERE id=?", (result["id"],)
+            ).fetchone()
+            self.assertEqual(row["legacy_signature_match"], "SOME DISTINCT LINE")
+
+            other = root / "item2.txt"
+            other.write_text("Rarity: Unique\nHeadhunter\nLeather Belt\nunrelated line", encoding="utf-8")
+            result2 = ingest_text_file(conn, other, legacy_signatures=signatures)
+            row2 = conn.execute(
+                "SELECT legacy_signature_match FROM records WHERE id=?", (result2["id"],)
+            ).fetchone()
+            self.assertIsNone(row2["legacy_signature_match"])
+            conn.close()
+
+    def test_set_legacy_status_is_always_a_manual_action(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "item.txt"
+            source.write_text("Rarity: Unique\nHeadhunter\nLeather Belt", encoding="utf-8")
+            conn = connect_database(root / "db.sqlite3")
+            result = ingest_text_file(conn, source)
+            record_id = result["id"]
+
+            set_legacy_status(conn, record_id, "legacy")
+            row = conn.execute("SELECT legacy_status FROM records WHERE id=?", (record_id,)).fetchone()
+            self.assertEqual(row["legacy_status"], "legacy")
+
+            set_legacy_status(conn, record_id, "confirmed_current")
+            row = conn.execute("SELECT legacy_status FROM records WHERE id=?", (record_id,)).fetchone()
+            self.assertEqual(row["legacy_status"], "confirmed_current")
+
+            with self.assertRaises(ValueError):
+                set_legacy_status(conn, record_id, "definitely_legacy_trust_me")
+            # An invalid status must not have changed anything.
+            row = conn.execute("SELECT legacy_status FROM records WHERE id=?", (record_id,)).fetchone()
+            self.assertEqual(row["legacy_status"], "confirmed_current")
+            conn.close()
+
+    @staticmethod
+    def _write_legacy_catalog(root: Path, contents: dict) -> Path:
+        path = root / "legacy_signatures.json"
+        path.write_text(json.dumps(contents), encoding="utf-8")
+        return path
+
     def test_csv_export_includes_new_columns(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -504,6 +636,7 @@ class TextIngestTests(unittest.TestCase):
             exported = output.read_text(encoding="utf-8-sig")
             self.assertIn("Test Item", exported)
             self.assertIn("legacy_status", exported)
+            self.assertIn("legacy_signature_match", exported)
             self.assertIn("source_tab", exported)
             self.assertIn("item_class", exported)
             self.assertIn("item_level", exported)
@@ -585,6 +718,55 @@ class TextIngestTests(unittest.TestCase):
             row = conn.execute("SELECT category FROM records WHERE id=?", (result["id"],)).fetchone()
             self.assertEqual(row["category"], "unique_known")
             conn.close()
+
+
+class LoadLegacySignaturesTests(unittest.TestCase):
+    """Validation for ``load_legacy_signatures``'s user-supplied file shape."""
+
+    def test_rejects_a_non_object_top_level(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "legacy_signatures.json"
+            path.write_text(json.dumps(["not", "an", "object"]), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_legacy_signatures(path)
+
+    def test_rejects_an_entry_that_is_not_a_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "legacy_signatures.json"
+            path.write_text(json.dumps({"Headhunter": {"pattern": "x"}}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_legacy_signatures(path)
+
+    def test_rejects_an_empty_pattern_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "legacy_signatures.json"
+            path.write_text(json.dumps({"Headhunter": []}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_legacy_signatures(path)
+
+    def test_rejects_a_pattern_entry_missing_the_pattern_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "legacy_signatures.json"
+            path.write_text(json.dumps({"Headhunter": [{"note": "sem padrão"}]}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_legacy_signatures(path)
+
+    def test_loads_a_well_formed_catalog_with_lowercased_keys(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "legacy_signatures.json"
+            path.write_text(json.dumps({
+                "Headhunter": [{"pattern": "40% increased Rarity", "note": "exemplo"}],
+            }), encoding="utf-8")
+            loaded = load_legacy_signatures(path)
+            self.assertIn("headhunter", loaded)
+            self.assertEqual(loaded["headhunter"], [{"pattern": "40% increased Rarity", "note": "exemplo"}])
+
+    def test_note_defaults_to_empty_string_when_omitted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "legacy_signatures.json"
+            path.write_text(json.dumps({"Headhunter": [{"pattern": "x"}]}), encoding="utf-8")
+            loaded = load_legacy_signatures(path)
+            self.assertEqual(loaded["headhunter"][0]["note"], "")
 
 
 class ApiItemIngestTests(unittest.TestCase):

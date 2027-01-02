@@ -43,10 +43,16 @@ the full rationale and the backlog this maps to):
   list ships with this project: populating it with verified data (e.g.
   from the official wiki) is left to the user, so nothing here invents
   or guesses item data.
-- A ``legacy_status`` column exists purely as schema groundwork for the
-  future legacy-mod comparison phase. Nothing in this revision ever sets
-  it to anything but the default ``"not_evaluated"`` — there is still no
-  historical mod database, and none should be fabricated.
+- A ``legacy_status`` column exists as schema groundwork for the
+  legacy-mod comparison phase. This revision adds the mechanism around
+  it (``load_legacy_signatures``/``set_legacy_status``), but the data it
+  runs on is still entirely the user's own responsibility to supply and
+  verify: nothing here ships, fetches or fabricates a historical-value
+  database (that was investigated and found genuinely not automatable —
+  see the README "Região de OCR"-adjacent legacy-items section for why).
+  A matched signature (``legacy_signature_match``) is only ever a hint
+  surfaced for human review; ``legacy_status`` itself is only ever
+  changed by an explicit, manual action.
 - ``parse_item_text`` now also extracts an item's quality percentage
   (the "Quality: +20% (augmented)" line, or the split-quality variant
   "Quality (Attack Modifiers): +20% (augmented)") into a new ``quality``
@@ -79,6 +85,7 @@ _NEW_COLUMNS: dict[str, str] = {
     "ocr_confidence": "TEXT",
     "known_unique_match": "TEXT",
     "legacy_status": "TEXT",
+    "legacy_signature_match": "TEXT",
     "item_class": "TEXT",
     "category": "TEXT",
     "price_chaos": "REAL",
@@ -679,6 +686,94 @@ def _match_known_unique(
     return item_name
 
 
+def load_legacy_signatures(path: str | Path) -> dict[str, list[dict[str, str]]]:
+    """Load a user-supplied legacy-item reference index.
+
+    File shape: ``{"item name": [{"pattern": "...", "note": "..."}]}``.
+    Exactly like :func:`load_known_uniques`, this file is maintained and
+    verified by the user themselves -- e.g. against the official wiki's
+    "Legacy variants" section for that item, or their own firsthand
+    knowledge of when/how they obtained it. This project does not ship
+    or fetch one, so that no unverified or invented historical item data
+    ends up in anyone's catalog (see the module docstring). A real,
+    automatable data source was looked for and genuinely doesn't exist
+    from here: the one site with clean old-vs-new stat tables blocks
+    automated access, and every alternative either has no stat data at
+    all or only prose-style version history, not a safe basis for a
+    "verified" dataset.
+
+    Each ``pattern`` is matched as a case-insensitive literal substring
+    against the record's raw item text, not a numeric range comparison
+    -- this project has no verified "current possible range" to compare
+    against either, so the user is expected to supply the exact
+    distinguishing wording/value they have already confirmed is
+    legacy-only (e.g. a stat line whose value or phrasing doesn't match
+    what the item can currently roll).
+    """
+    import json
+
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError("O catálogo de itens legacy deve ser um objeto JSON {nome do item: [padrões]}.")
+    result: dict[str, list[dict[str, str]]] = {}
+    for name, entries in raw.items():
+        if not isinstance(entries, list) or not entries:
+            raise ValueError(f"'{name}' deve listar ao menos um padrão (objeto com a chave 'pattern').")
+        cleaned: list[dict[str, str]] = []
+        for entry in entries:
+            if not isinstance(entry, dict) or not str(entry.get("pattern", "")).strip():
+                raise ValueError(f"Cada padrão de '{name}' precisa da chave 'pattern' (texto não vazio).")
+            cleaned.append({"pattern": str(entry["pattern"]), "note": str(entry.get("note", ""))})
+        result[str(name).strip().lower()] = cleaned
+    return result
+
+
+def _match_legacy_signature(
+    item_name: str | None, rarity: str | None, item_text: str | None,
+    signatures: dict[str, list[dict[str, str]]] | None,
+) -> str | None:
+    """Return which user-supplied legacy pattern(s) matched, or ``None``.
+
+    This is a hint only (stored in ``legacy_signature_match``), never a
+    verdict: a matching pattern doesn't set ``legacy_status`` by itself
+    -- see :func:`set_legacy_status`. Scoped to Unique rarity, same
+    reasoning as :func:`_match_known_unique`: legacy variants as tracked
+    here are a unique-item concept, and name alone is too weak a signal
+    for anything broader.
+    """
+    if not item_name or not item_text or not signatures:
+        return None
+    if (rarity or "").strip().lower() != "unique":
+        return None
+    entries = signatures.get(item_name.strip().lower())
+    if not entries:
+        return None
+    haystack = item_text.lower()
+    matched = [entry["pattern"] for entry in entries if entry["pattern"].lower() in haystack]
+    if not matched:
+        return None
+    return "; ".join(matched)
+
+
+_LEGACY_STATUSES = {"not_evaluated", "legacy", "confirmed_current"}
+
+
+def set_legacy_status(conn: sqlite3.Connection, record_id: int, status: str) -> None:
+    """Manually set one record's ``legacy_status`` -- always a human decision.
+
+    ``status`` must be one of ``"not_evaluated"``, ``"legacy"`` or
+    ``"confirmed_current"``. Nothing in this module calls this
+    automatically: ``legacy_signature_match`` only surfaces a candidate
+    for review (see :func:`_match_legacy_signature`); it never sets this
+    by itself, because a matched pattern is a hint, not proof -- ranges
+    can coincide, and the user-supplied catalog itself might be wrong.
+    """
+    if status not in _LEGACY_STATUSES:
+        raise ValueError(f"legacy_status inválido: {status!r} (use um de {sorted(_LEGACY_STATUSES)}).")
+    conn.execute("UPDATE records SET legacy_status=? WHERE id=?", (status, record_id))
+    conn.commit()
+
+
 # Item-class strings as PoE's clipboard export actually writes them on the
 # "Item Class:" line, lowercased for matching. This list is deliberately
 # short: anything not recognized here falls through to a rarity-only
@@ -731,6 +826,7 @@ def _insert_record(
     source_tab: str | None = None, phash: str | None = None,
     ocr_confidence: str | None = None,
     known_uniques: dict[str, str | None] | None = None,
+    legacy_signatures: dict[str, list[dict[str, str]]] | None = None,
     visual_duplicate_threshold: int = 10,
     phash_index: PerceptualHashIndex | None = None,
     identified: bool | None = None,
@@ -757,6 +853,9 @@ def _insert_record(
     known_unique_match = _match_known_unique(
         parsed["item_name"], parsed["rarity"], parsed["base_name"], known_uniques
     )
+    legacy_signature_match = _match_legacy_signature(
+        parsed["item_name"], parsed["rarity"], item_text, legacy_signatures
+    )
     category = classify_item(parsed["rarity"], parsed["item_class"], known_unique_match)
 
     visual_duplicate_of, visual_duplicate_distance = (None, None)
@@ -770,9 +869,10 @@ def _insert_record(
             imported_at, kind, path, filename, sha256, duplicate_of,
             rarity, item_name, base_name, item_text, ocr_status,
             source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
-            ocr_confidence, known_unique_match, legacy_status, item_class, category,
+            ocr_confidence, known_unique_match, legacy_status, legacy_signature_match,
+            item_class, category,
             item_level, identified, corrupted, stack_size, league, ggg_item_id, quality
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_evaluated', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_evaluated', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         datetime.now(timezone.utc).isoformat(timespec="seconds"),
         kind, resolved, path.name, digest,
@@ -780,7 +880,7 @@ def _insert_record(
         parsed["rarity"], parsed["item_name"], parsed["base_name"],
         item_text, ocr_status,
         source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
-        ocr_confidence, known_unique_match, parsed["item_class"], category,
+        ocr_confidence, known_unique_match, legacy_signature_match, parsed["item_class"], category,
         parsed["item_level"],
         None if identified is None else int(identified),
         None if corrupted is None else int(corrupted),
@@ -799,13 +899,14 @@ def ingest_text_file(
     conn: sqlite3.Connection, path: str | Path, *,
     source_tab: str | None = None,
     known_uniques: dict[str, str | None] | None = None,
+    legacy_signatures: dict[str, list[dict[str, str]]] | None = None,
 ) -> dict:
     source = Path(path)
     content = source.read_text(encoding="utf-8-sig", errors="replace")
     record_id, duplicate = _insert_record(
         conn, kind="item_text", path=source, digest=sha256_file(source),
         item_text=content, ocr_status="not_applicable",
-        source_tab=source_tab, known_uniques=known_uniques,
+        source_tab=source_tab, known_uniques=known_uniques, legacy_signatures=legacy_signatures,
     )
     return {"id": record_id, "duplicate": duplicate, "kind": "item_text", "path": str(source)}
 
@@ -822,6 +923,7 @@ def ingest_api_item(
     league: str | None = None,
     ggg_item_id: str | None = None,
     known_uniques: dict[str, str | None] | None = None,
+    legacy_signatures: dict[str, list[dict[str, str]]] | None = None,
 ) -> dict:
     """Ingest one item that came from the official GGG API, not a file.
 
@@ -841,7 +943,7 @@ def ingest_api_item(
     record_id, duplicate = _insert_record(
         conn, kind="ggg_api", path=Path(record_path), digest=digest,
         item_text=item_text, ocr_status="not_applicable",
-        source_tab=source_tab, known_uniques=known_uniques,
+        source_tab=source_tab, known_uniques=known_uniques, legacy_signatures=legacy_signatures,
         identified=identified, corrupted=corrupted,
         stack_size=stack_size, league=league, ggg_item_id=ggg_item_id,
     )
@@ -852,6 +954,7 @@ def ingest_image(
     conn: sqlite3.Connection, path: str | Path, use_ocr: bool = True, *,
     source_tab: str | None = None,
     known_uniques: dict[str, str | None] | None = None,
+    legacy_signatures: dict[str, list[dict[str, str]]] | None = None,
     visual_duplicate_threshold: int = 10,
     phash_index: PerceptualHashIndex | None = None,
     ocr_region: tuple[float, float, float, float] | None = None,
@@ -882,7 +985,7 @@ def ingest_image(
         conn, kind="image", path=source, digest=sha256_file(source),
         item_text=text, ocr_status=status,
         source_tab=source_tab, phash=phash, ocr_confidence=confidence,
-        known_uniques=known_uniques,
+        known_uniques=known_uniques, legacy_signatures=legacy_signatures,
         visual_duplicate_threshold=visual_duplicate_threshold,
         phash_index=phash_index,
     )
@@ -894,6 +997,7 @@ def ingest_paths(
     conn: sqlite3.Connection, paths: Iterable[str | Path],
     use_ocr: bool = True, *,
     known_uniques: dict[str, str | None] | None = None,
+    legacy_signatures: dict[str, list[dict[str, str]]] | None = None,
     progress_callback: Callable[[int, int, Path], None] | None = None,
     ocr_region: tuple[float, float, float, float] | None = None,
 ) -> list[dict]:
@@ -938,11 +1042,13 @@ def ingest_paths(
         if suffix in IMAGE_EXTENSIONS:
             results.append(ingest_image(
                 conn, candidate, use_ocr=use_ocr, source_tab=tab_label, known_uniques=known_uniques,
+                legacy_signatures=legacy_signatures,
                 phash_index=phash_index, ocr_region=ocr_region,
             ))
         elif suffix == ".txt":
             results.append(ingest_text_file(
                 conn, candidate, source_tab=tab_label, known_uniques=known_uniques,
+                legacy_signatures=legacy_signatures,
             ))
         else:
             continue
@@ -956,7 +1062,7 @@ def export_csv(conn: sqlite3.Connection, destination: str | Path) -> int:
         SELECT id, imported_at, kind, filename, path, sha256, duplicate_of,
                rarity, item_name, base_name, item_class, item_level, category, ocr_status, ocr_confidence,
                source_tab, phash, visual_duplicate_of, visual_duplicate_distance,
-               known_unique_match, legacy_status, price_chaos, price_divine,
+               known_unique_match, legacy_status, legacy_signature_match, price_chaos, price_divine,
                price_status, price_checked_at,
                identified, corrupted, stack_size, league, ggg_item_id, quality, item_text
         FROM records ORDER BY id
@@ -966,7 +1072,7 @@ def export_csv(conn: sqlite3.Connection, destination: str | Path) -> int:
         "duplicate_of", "rarity", "item_name", "base_name", "ocr_status",
         "ocr_confidence", "source_tab", "phash", "visual_duplicate_of",
         "visual_duplicate_distance", "known_unique_match", "legacy_status",
-        "item_text",
+        "legacy_signature_match", "item_text",
     ]
     with Path(destination).open("w", newline="", encoding="utf-8-sig") as stream:
         writer = csv.writer(stream)
